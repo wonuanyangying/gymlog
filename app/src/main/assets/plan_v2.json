@@ -1,0 +1,84 @@
+{
+  "planName": "胸背腿一周四练",
+  "cycleStart": "2026-12-28",
+  "cycleWeeks": 8,
+  "days": [
+    {
+      "id": "mon", "weekday": 1, "title": "轻松走一走", "optional": true,
+      "exercises": [
+        { "id": "walk-mon", "name": "户外快走", "type": "cardio", "minutes": 20 }
+      ]
+    },
+    {
+      "id": "tue", "weekday": 2, "title": "胸 + 肩",
+      "warmUp": [
+        { "id": "march", "name": "原地热身操", "amount": "3 分钟，跟着动画原地踏步，由慢到快" },
+        { "id": "cat-cow", "name": "猫牛式", "amount": "8 次，慢慢做" },
+        { "id": "arm-circle", "name": "手臂绕环", "amount": "往前、往后各 10 次" },
+        { "id": "wall-angel", "name": "靠墙天使", "amount": "8 次" },
+        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "用一半重量做 2 组，每组 8 次" }
+      ],
+      "exercises": [
+        { "id": "db-bench-press", "name": "哑铃卧推", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "perHand", "weight": [10, 12], "increment": 2, "restSeconds": 120, "priority": true },
+        { "id": "incline-db-press", "name": "上斜哑铃卧推", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "perHand", "weight": [8, 10], "increment": 2, "restSeconds": 120, "priority": true },
+        { "id": "db-shoulder-press", "name": "哑铃推举", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "perHand", "weight": [8, 10], "increment": 2, "restSeconds": 120, "priority": true },
+        { "id": "lateral-raise", "name": "侧平举", "type": "strength", "sets": 3, "reps": [10, 15], "weightType": "perHand", "weight": [3, 5], "increment": 1, "restSeconds": 60 },
+        { "id": "cable-pushdown", "name": "绳索下压", "type": "strength", "sets": 3, "reps": [10, 15], "weightType": "total", "weight": [10, 15], "increment": 2.5, "restSeconds": 60 },
+        { "id": "cardio-tue", "name": "户外快走", "type": "cardio", "minutes": 10 }
+      ]
+    },
+    {
+      "id": "wed", "weekday": 3, "title": "腿 + 臀",
+      "warmUp": [
+        { "id": "march", "name": "原地热身操", "amount": "3 分钟，跟着动画原地踏步，由慢到快" },
+        { "id": "greatest-stretch", "name": "最伟大拉伸", "amount": "每侧 3 次" },
+        { "id": "hip-hinge", "name": "髋铰链练习", "amount": "10 次，不拿重量" },
+        { "id": "air-squat", "name": "自重深蹲", "amount": "10 次" },
+        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "用一半重量做 2 组，每组 8 次" }
+      ],
+      "exercises": [
+        { "id": "goblet-squat", "name": "高脚杯深蹲", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "total", "weight": [12, 16], "increment": 2, "restSeconds": 120, "priority": true },
+        { "id": "romanian-deadlift", "name": "罗马尼亚硬拉", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "perHand", "weight": [8, 10], "increment": 2, "restSeconds": 120, "priority": true },
+        { "id": "calf-raise", "name": "提踵", "type": "strength", "sets": 3, "reps": [12, 20], "weightType": "bodyweight", "increment": 4, "restSeconds": 60 },
+        { "id": "dead-bug", "name": "死虫式", "type": "strength", "sets": 2, "reps": [8, 12], "perSide": true, "weightType": "bodyweight", "restSeconds": 60 },
+        { "id": "cardio-wed", "name": "户外快走或慢跑", "type": "cardio", "minutes": 20 }
+      ]
+    },
+    {
+      "id": "thu", "weekday": 4, "title": "背 + 手臂",
+      "warmUp": [
+        { "id": "march", "name": "原地热身操", "amount": "3 分钟，跟着动画原地踏步，由慢到快" },
+        { "id": "cat-cow", "name": "猫牛式", "amount": "8 次，慢慢做" },
+        { "id": "arm-circle", "name": "手臂绕环", "amount": "往前、往后各 10 次" },
+        { "id": "wall-angel", "name": "靠墙天使", "amount": "8 次" },
+        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "用一半重量做 2 组，每组 8 次" }
+      ],
+      "exercises": [
+        { "id": "lat-pulldown", "name": "高位下拉", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "total", "weight": [35, 40], "increment": 5, "restSeconds": 90, "priority": true },
+        { "id": "seated-row", "name": "坐姿划船", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "total", "weight": [30, 35], "increment": 5, "restSeconds": 90, "priority": true },
+        { "id": "one-arm-db-row", "name": "单臂哑铃划船", "type": "strength", "sets": 2, "reps": [8, 12], "perSide": true, "weightType": "perHand", "weight": [12, 16], "increment": 2, "restSeconds": 75 },
+        { "id": "face-pull", "name": "绳索面拉", "type": "strength", "sets": 3, "reps": [12, 15], "weightType": "total", "weight": [7.5, 10], "increment": 2.5, "restSeconds": 60, "isNew": true },
+        { "id": "db-curl", "name": "哑铃弯举", "type": "strength", "sets": 3, "reps": [10, 15], "weightType": "perHand", "weight": [6, 8], "increment": 1, "restSeconds": 60 },
+        { "id": "cardio-thu", "name": "户外快走", "type": "cardio", "minutes": 15 }
+      ]
+    },
+    {
+      "id": "fri", "weekday": 5, "title": "腿 + 腹",
+      "warmUp": [
+        { "id": "march", "name": "原地热身操", "amount": "3 分钟，跟着动画原地踏步，由慢到快" },
+        { "id": "greatest-stretch", "name": "最伟大拉伸", "amount": "每侧 3 次" },
+        { "id": "glute-bridge", "name": "臀桥", "amount": "12 次" },
+        { "id": "air-squat", "name": "自重深蹲", "amount": "10 次" },
+        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "用一半重量做 2 组，每组 8 次" }
+      ],
+      "exercises": [
+        { "id": "leg-press", "name": "腿举", "type": "strength", "sets": 3, "reps": [10, 15], "weightType": "total", "weight": [40, 40], "increment": 5, "restSeconds": 120, "priority": true },
+        { "id": "leg-curl", "name": "腿弯举", "type": "strength", "sets": 3, "reps": [10, 15], "weightType": "total", "weight": [15, 20], "increment": 5, "restSeconds": 90, "priority": true, "isNew": true },
+        { "id": "split-squat", "name": "原地分腿蹲", "type": "strength", "sets": 2, "reps": [8, 12], "perSide": true, "weightType": "bodyweight", "increment": 2, "restSeconds": 75, "isNew": true, "note": "站不稳就一手扶墙或扶架子。" },
+        { "id": "crunch", "name": "卷腹", "type": "strength", "sets": 3, "reps": [12, 15], "weightType": "bodyweight", "restSeconds": 60, "note": "起身时呼气，不憋气。做完不舒服就换成死虫式。" },
+        { "id": "cardio-fri", "name": "户外快走或慢跑", "type": "cardio", "minutes": 20 }
+      ]
+    }
+  ],
+  "restDays": [6, 0]
+}

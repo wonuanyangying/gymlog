@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 图标的颜色。不要在 values-night 里再写一份，图标不跟着深色模式变。 -->
+<resources>
+    <color name="icon_bg">#2468F2</color> <!-- 通知图标的颜色 -->
+    <color name="icon_plate">#FFFFFF</color> <!-- 桌面图标的底 -->
+</resources>

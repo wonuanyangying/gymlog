@@ -1,0 +1,22 @@
+.gradle/
+build/
+local.properties
+.idea/
+*.iml
+.kotlin/
+.DS_Store
+tools/body3d/out/
+
+# 桌面 app 自己生成的，里面有本机路径
+meta.json
+# 截的是他真实的手机桌面，和带真实身高体重、补剂记录的界面
+design/新图标对比.jpg
+design/谷歌主题.jpg
+# 签名、安装包、手机备份和真实记录，一律不进仓库
+*.jks
+*.keystore
+*.apk
+*备份*.json
+gymlog*.json
+# 他什么时候练、怎么练，只留在本机
+AGENTS.local.md

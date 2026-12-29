@@ -1,0 +1,600 @@
+{
+ "planName": "胸背腿四练，带杠铃深蹲",
+ "cycleStart": "2026-12-28",
+ "cycleWeeks": 8,
+ "days": [
+  {
+   "id": "mon",
+   "weekday": 1,
+   "title": "跑步机爬坡",
+   "optional": true,
+   "warmUp": [],
+   "exercises": [
+    {
+     "id": "treadmill-incline",
+     "name": "跑步机爬坡走",
+     "type": "cardio",
+     "minutes": 25,
+     "note": "坡度 5–6%，速度 5 km/h。头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。"
+    }
+   ]
+  },
+  {
+   "id": "tue",
+   "weekday": 2,
+   "title": "胸 + 背 + 肩",
+   "optional": false,
+   "warmUp": [
+    {
+     "id": "foam-roll-back",
+     "name": "泡沫轴滚上背",
+     "amount": "1 分钟，慢慢来回滚"
+    },
+    {
+     "id": "march",
+     "name": "原地热身操",
+     "amount": "3 分钟，跟着动画原地踏步，由慢到快"
+    },
+    {
+     "id": "cat-cow",
+     "name": "猫牛式",
+     "amount": "8 次，慢慢做"
+    },
+    {
+     "id": "arm-circle",
+     "name": "手臂绕环",
+     "amount": "往前、往后各 10 次"
+    },
+    {
+     "id": "wall-angel",
+     "name": "靠墙天使",
+     "amount": "8 次"
+    },
+    {
+     "id": "warm-light",
+     "name": "今天第一个动作，轻的",
+     "amount": "用一半重量做 2 组，每组 8 次"
+    }
+   ],
+   "exercises": [
+    {
+     "id": "db-bench-press",
+     "name": "哑铃卧推",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      8,
+      12
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "perHand",
+     "weight": [
+      10.0,
+      12.0
+     ],
+     "increment": 2.0,
+     "restSeconds": 120,
+     "priority": true,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "seated-row",
+     "name": "坐姿划船",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      8,
+      12
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "total",
+     "weight": [
+      35.0,
+      35.0
+     ],
+     "increment": 5.0,
+     "restSeconds": 90,
+     "priority": true,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "db-shoulder-press",
+     "name": "哑铃推举",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      8,
+      12
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "perHand",
+     "weight": [
+      8.0,
+      10.0
+     ],
+     "increment": 2.0,
+     "restSeconds": 120,
+     "priority": true,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "lateral-raise",
+     "name": "侧平举",
+     "type": "strength",
+     "sets": 2,
+     "reps": [
+      10,
+      15
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "perHand",
+     "weight": [
+      4.0,
+      5.0
+     ],
+     "increment": 1.0,
+     "restSeconds": 60,
+     "priority": false,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "cable-pushdown",
+     "name": "绳索下压",
+     "type": "strength",
+     "sets": 2,
+     "reps": [
+      10,
+      15
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "total",
+     "weight": [
+      10.0,
+      15.0
+     ],
+     "increment": 2.5,
+     "restSeconds": 60,
+     "priority": false,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "treadmill-incline",
+     "name": "跑步机爬坡走",
+     "type": "cardio",
+     "minutes": 10,
+     "note": "坡度 6%，速度 5 km/h。头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。"
+    }
+   ]
+  },
+  {
+   "id": "wed",
+   "weekday": 3,
+   "title": "腿 + 臀",
+   "optional": false,
+   "warmUp": [
+    {
+     "id": "foam-roll-quads",
+     "name": "泡沫轴滚大腿前侧",
+     "amount": "1 分钟，慢慢来回滚"
+    },
+    {
+     "id": "march",
+     "name": "原地热身操",
+     "amount": "3 分钟，跟着动画原地踏步，由慢到快"
+    },
+    {
+     "id": "greatest-stretch",
+     "name": "最伟大拉伸",
+     "amount": "每侧 3 次"
+    },
+    {
+     "id": "glute-bridge",
+     "name": "臀桥",
+     "amount": "12 次"
+    },
+    {
+     "id": "air-squat",
+     "name": "自重深蹲",
+     "amount": "10 次"
+    },
+    {
+     "id": "warm-light",
+     "name": "杠铃深蹲，轻的",
+     "amount": "空杠 20 kg 做 8 次，再 30 kg 做 5 次"
+    }
+   ],
+   "exercises": [
+    {
+     "id": "barbell-squat",
+     "name": "杠铃深蹲",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      6,
+      10
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "total",
+     "weight": [
+      40.0,
+      50.0
+     ],
+     "increment": 5.0,
+     "restSeconds": 150,
+     "priority": true,
+     "isNew": false,
+     "note": "重量算上 20 kg 的杠。先用空杠蹲到底，把两侧保险杠调到比杠略低；没有保险杠，就换成高脚杯深蹲。"
+    },
+    {
+     "id": "leg-curl",
+     "name": "腿弯举",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      10,
+      15
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "total",
+     "weight": [
+      40.0,
+      40.0
+     ],
+     "increment": 5.0,
+     "restSeconds": 90,
+     "priority": true,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "calf-raise",
+     "name": "提踵",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      12,
+      20
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "bodyweight",
+     "weight": [],
+     "increment": 4.0,
+     "restSeconds": 60,
+     "priority": false,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "dead-bug",
+     "name": "死虫式",
+     "type": "strength",
+     "sets": 2,
+     "reps": [
+      8,
+      12
+     ],
+     "perSide": true,
+     "hold": false,
+     "weightType": "bodyweight",
+     "weight": [],
+     "restSeconds": 60,
+     "priority": false,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "treadmill-incline",
+     "name": "跑步机爬坡走",
+     "type": "cardio",
+     "minutes": 10,
+     "note": "坡度 2–3%，速度 4.5–5 km/h。头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。"
+    }
+   ]
+  },
+  {
+   "id": "thu",
+   "weekday": 4,
+   "title": "背 + 胸 + 手臂",
+   "optional": false,
+   "warmUp": [
+    {
+     "id": "foam-roll-back",
+     "name": "泡沫轴滚上背",
+     "amount": "1 分钟，慢慢来回滚"
+    },
+    {
+     "id": "march",
+     "name": "原地热身操",
+     "amount": "3 分钟，跟着动画原地踏步，由慢到快"
+    },
+    {
+     "id": "cat-cow",
+     "name": "猫牛式",
+     "amount": "8 次，慢慢做"
+    },
+    {
+     "id": "arm-circle",
+     "name": "手臂绕环",
+     "amount": "往前、往后各 10 次"
+    },
+    {
+     "id": "wall-angel",
+     "name": "靠墙天使",
+     "amount": "8 次"
+    },
+    {
+     "id": "warm-light",
+     "name": "今天第一个动作，轻的",
+     "amount": "用一半重量做 2 组，每组 8 次"
+    }
+   ],
+   "exercises": [
+    {
+     "id": "lat-pulldown",
+     "name": "高位下拉",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      8,
+      12
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "total",
+     "weight": [
+      40.0,
+      40.0
+     ],
+     "increment": 5.0,
+     "restSeconds": 90,
+     "priority": true,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "incline-db-press",
+     "name": "上斜哑铃卧推",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      8,
+      12
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "perHand",
+     "weight": [
+      8.0,
+      10.0
+     ],
+     "increment": 2.0,
+     "restSeconds": 120,
+     "priority": true,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "straight-arm-pulldown",
+     "name": "直臂下压",
+     "type": "strength",
+     "sets": 2,
+     "reps": [
+      10,
+      15
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "total",
+     "weight": [
+      15.0,
+      15.0
+     ],
+     "increment": 2.5,
+     "restSeconds": 75,
+     "priority": false,
+     "isNew": false
+    },
+    {
+     "id": "face-pull",
+     "name": "绳索面拉",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      12,
+      15
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "total",
+     "weight": [
+      15.0,
+      15.0
+     ],
+     "increment": 2.5,
+     "restSeconds": 60,
+     "priority": false,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "db-curl",
+     "name": "哑铃弯举",
+     "type": "strength",
+     "sets": 2,
+     "reps": [
+      10,
+      15
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "perHand",
+     "weight": [
+      5.0,
+      6.0
+     ],
+     "increment": 1.0,
+     "restSeconds": 60,
+     "priority": false,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "treadmill-incline",
+     "name": "跑步机爬坡走",
+     "type": "cardio",
+     "minutes": 10,
+     "note": "坡度 6%，速度 5 km/h。头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。"
+    }
+   ]
+  },
+  {
+   "id": "fri",
+   "weekday": 5,
+   "title": "腿 + 腹",
+   "optional": false,
+   "warmUp": [
+    {
+     "id": "foam-roll-hams",
+     "name": "泡沫轴滚大腿后侧",
+     "amount": "1 分钟，慢慢来回滚"
+    },
+    {
+     "id": "march",
+     "name": "原地热身操",
+     "amount": "3 分钟，跟着动画原地踏步，由慢到快"
+    },
+    {
+     "id": "greatest-stretch",
+     "name": "最伟大拉伸",
+     "amount": "每侧 3 次"
+    },
+    {
+     "id": "hip-hinge",
+     "name": "髋铰链练习",
+     "amount": "10 次，不拿重量"
+    },
+    {
+     "id": "air-squat",
+     "name": "自重深蹲",
+     "amount": "10 次"
+    },
+    {
+     "id": "warm-light",
+     "name": "今天第一个动作，轻的",
+     "amount": "用一半重量做 2 组，每组 8 次"
+    }
+   ],
+   "exercises": [
+    {
+     "id": "goblet-squat",
+     "name": "高脚杯深蹲",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      10,
+      15
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "total",
+     "weight": [
+      20.0,
+      24.0
+     ],
+     "increment": 2.0,
+     "restSeconds": 120,
+     "priority": true,
+     "isNew": false,
+     "cues": [],
+     "note": "比周三的杠铃深蹲轻，次数多一点。太轻就换更重的哑铃。"
+    },
+    {
+     "id": "romanian-deadlift",
+     "name": "罗马尼亚硬拉",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      8,
+      12
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "perHand",
+     "weight": [
+      10.0,
+      12.0
+     ],
+     "increment": 2.0,
+     "restSeconds": 120,
+     "priority": true,
+     "isNew": false,
+     "cues": []
+    },
+    {
+     "id": "hip-abduction",
+     "name": "髋外展",
+     "type": "strength",
+     "sets": 2,
+     "reps": [
+      12,
+      20
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "total",
+     "weight": [
+      15.0,
+      20.0
+     ],
+     "increment": 5.0,
+     "restSeconds": 60,
+     "priority": false,
+     "isNew": false
+    },
+    {
+     "id": "crunch",
+     "name": "卷腹",
+     "type": "strength",
+     "sets": 3,
+     "reps": [
+      12,
+      15
+     ],
+     "perSide": false,
+     "hold": false,
+     "weightType": "bodyweight",
+     "weight": [],
+     "restSeconds": 60,
+     "priority": false,
+     "isNew": false,
+     "note": "起身时呼气，不憋气。做完不舒服就换成死虫式。",
+     "cues": []
+    },
+    {
+     "id": "treadmill-incline",
+     "name": "跑步机爬坡走",
+     "type": "cardio",
+     "minutes": 15,
+     "note": "坡度 2–3%，速度 4.5–5 km/h。头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。"
+    }
+   ]
+  }
+ ],
+ "restDays": [
+  6,
+  0
+ ]
+}

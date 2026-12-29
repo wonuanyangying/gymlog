@@ -1,0 +1,71 @@
+{
+  "planName": "胸背腿肩四练",
+  "cycleStart": "2026-12-28",
+  "cycleWeeks": 8,
+  "days": [
+    {
+      "id": "mon",
+      "weekday": 1,
+      "title": "可选：轻量活动",
+      "optional": true,
+      "exercises": [
+        { "id": "walk-mon", "name": "快走", "type": "cardio", "minutes": 10 },
+        { "id": "push-up", "name": "俯卧撑", "type": "strength", "sets": 2, "reps": [8, 8], "weightType": "bodyweight" },
+        { "id": "air-squat", "name": "自重深蹲", "type": "strength", "sets": 2, "reps": [10, 10], "weightType": "bodyweight" }
+      ]
+    },
+    {
+      "id": "tue",
+      "weekday": 2,
+      "title": "胸、三头，加一点腿",
+      "optional": false,
+      "exercises": [
+        { "id": "db-bench-press", "name": "哑铃卧推", "type": "strength", "sets": 3, "reps": [8, 10], "weightType": "perHand", "weight": [10, 12], "increment": 2, "priority": true },
+        { "id": "incline-db-press", "name": "上斜哑铃卧推", "type": "strength", "sets": 3, "reps": [10, 10], "weightType": "perHand", "weight": [8, 10], "increment": 2, "priority": true },
+        { "id": "cable-pushdown", "name": "绳索下压", "type": "strength", "sets": 3, "reps": [10, 12], "weightType": "total", "weight": [10, 15], "increment": 2.5, "priority": true },
+        { "id": "leg-press", "name": "腿举", "type": "strength", "sets": 3, "reps": [12, 12], "weightType": "total", "weight": [40, 40], "increment": 5 },
+        { "id": "crunch", "name": "卷腹", "type": "strength", "sets": 2, "setsMax": 3, "reps": [12, 15], "weightType": "bodyweight", "note": "起身时呼气，不憋气。做完不舒服就换成死虫式。" }
+      ]
+    },
+    {
+      "id": "wed",
+      "weekday": 3,
+      "title": "背、二头",
+      "optional": false,
+      "exercises": [
+        { "id": "lat-pulldown", "name": "高位下拉", "type": "strength", "sets": 3, "reps": [10, 10], "weightType": "total", "weight": [35, 40], "increment": 5, "priority": true },
+        { "id": "seated-row", "name": "坐姿划船", "type": "strength", "sets": 3, "reps": [10, 10], "weightType": "total", "weight": [30, 35], "increment": 5, "priority": true },
+        { "id": "one-arm-db-row", "name": "单臂哑铃划船", "type": "strength", "sets": 2, "reps": [10, 10], "perSide": true, "weightType": "perHand", "weight": [12, 16], "increment": 2, "priority": true },
+        { "id": "db-curl", "name": "哑铃弯举", "type": "strength", "sets": 3, "reps": [10, 12], "weightType": "perHand", "weight": [6, 8], "increment": 1 },
+        { "id": "cardio-wed", "name": "快走或慢跑", "type": "cardio", "minutes": 20 }
+      ]
+    },
+    {
+      "id": "thu",
+      "weekday": 4,
+      "title": "腿",
+      "optional": false,
+      "exercises": [
+        { "id": "goblet-squat", "name": "高脚杯深蹲", "type": "strength", "sets": 3, "reps": [8, 10], "weightType": "total", "weight": [12, 16], "increment": 2, "priority": true },
+        { "id": "romanian-deadlift", "name": "罗马尼亚硬拉", "type": "strength", "sets": 3, "reps": [10, 10], "weightType": "perHand", "weight": [12, 14], "increment": 2, "priority": true },
+        { "id": "bulgarian-split-squat", "name": "保加利亚分腿蹲", "type": "strength", "sets": 2, "reps": [8, 8], "perSide": true, "weightType": "bodyweight", "priority": true },
+        { "id": "calf-raise", "name": "提踵", "type": "strength", "sets": 3, "reps": [12, 12], "weightType": "bodyweight" },
+        { "id": "dead-bug", "name": "死虫式", "type": "strength", "sets": 2, "reps": [8, 8], "perSide": true, "weightType": "bodyweight" }
+      ]
+    },
+    {
+      "id": "fri",
+      "weekday": 5,
+      "title": "肩、手臂",
+      "optional": false,
+      "exercises": [
+        { "id": "db-shoulder-press", "name": "哑铃推举", "type": "strength", "sets": 3, "reps": [8, 10], "weightType": "perHand", "weight": [8, 10], "increment": 2, "priority": true },
+        { "id": "lateral-raise", "name": "侧平举", "type": "strength", "sets": 3, "reps": [12, 15], "weightType": "perHand", "weight": [3, 5], "increment": 1 },
+        { "id": "db-curl", "name": "哑铃弯举", "type": "strength", "sets": 3, "reps": [10, 12], "weightType": "perHand", "weight": [6, 8], "increment": 1, "priority": true },
+        { "id": "cable-pushdown", "name": "绳索下压", "type": "strength", "sets": 3, "reps": [10, 12], "weightType": "total", "weight": [10, 15], "increment": 2.5, "priority": true },
+        { "id": "cardio-fri", "name": "快走或慢跑", "type": "cardio", "minutes": 20 }
+      ]
+    }
+  ],
+  "restDays": [6, 0]
+}
