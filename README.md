@@ -32,11 +32,11 @@
 
 其他地方：
 
-- `app/src/main/assets/default_plan.json`：内置计划，和 `plans/优化版计划.json` 是同一份。第一次打开时使用；更新 app 时，没改过计划的会自动换成它，旧的留着能换回，自己改过或导入过的不动。`plan_v1.json`、`plan_v2.json` 是以前的内置计划，用来认出没改过计划的旧数据，不要删。现在是第四版（第三版只差热身里的泡沫轴，没单独存；坡度和速度后来从备注挪到单独两格，没算新的一版，旧数据读进来先整理成一样的再比）。再换内置计划时：把现在这份存成 `plan_v4.json`，`Store.BUILT_IN_PLAN` 加 1，在 `upgraded()` 里加一步，`UpgradeTest` 里照着加一条。
+- `app/src/main/assets/default_plan.json`：内置计划，和 `plans/优化版计划.json` 是同一份，现在是第五版。第一次打开时使用；更新 app 时，没改过计划的会自动换成它，旧的留着能换回，自己改过或导入过的不动。第五版比第四版只换了热身，所以多做一步：哪天的热身和第四版自带的一字不差，就换成新的，动作改没改过都换，旧热身不另存。`plan_v1.json`、`plan_v2.json`、`plan_v4.json` 是以前的内置计划，用来认出没改过计划的旧数据，不要删（第三版只差热身里的泡沫轴，没单独存；坡度和速度后来从备注挪到单独两格，没算新的一版，旧数据读进来先整理成一样的再比）。再换内置计划时：把现在这份存成 `plan_v5.json`，`Store.BUILT_IN_PLAN` 加 1，在 `upgraded()` 里加一步，`UpgradeTest` 里照着加一条。
 - 桌面图标：白底，微笑壶铃，红黄绿蓝绕着走一圈。由 `tools/icon/make.py` 生成，改颜色、改造型都在那里，运行一次就写进 `res/drawable/`。脸要画成白的，不能挖洞：深色模式的启动画面会去掉白底。
 - `app/src/main/res/font/`：圆体，汉字来自 975 圆体，数字来自 Google Sans Flex（都是 OFL，许可在 `assets/licenses/`）。只收了常用的 6763 个汉字，生僻字用系统字体。重新生成的办法见 `tools/font/README.md`。
 - 自动备份存在手机的“下载/健身打卡备份”，一天一个文件，留最近 30 份。第二个用户起放在里面以昵称命名的子文件夹，加用户时定下来，改昵称不会跟着变。清空、恢复备份、删除用户以前，会先另存一份，存上了才动。
-- `app/src/main/assets/body3d/`：3D 人体、205 个动作和小图，由 `tools/body3d/` 生成。加动作、改姿势、检查姿势标不标准的步骤都在 `tools/body3d/README.md`。人体模型来自 MakeHuman（CC0）。
+- `app/src/main/assets/body3d/`：3D 人体、212 个动作和小图，由 `tools/body3d/` 生成。加动作、改姿势、检查姿势标不标准的步骤都在 `tools/body3d/README.md`。人体模型来自 MakeHuman（CC0）。
 - `app/src/debug/`：只在测试版里的页面，把 3D 动作挨个放一遍，改完动作后用它检查。
 - 底部导航的哑铃图标（`ui/Theme.kt`）和 `design/miuix-preview.html` 里的图标来自 [Google Material Icons](https://github.com/google/material-design-icons)（Apache 2.0）。
 - `app/src/miuix/`：界面控件库 [Miuix](https://github.com/compose-miuix-ui/miuix)（Apache 2.0）的源码，只拷了用到的部分。

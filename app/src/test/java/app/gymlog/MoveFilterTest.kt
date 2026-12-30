@@ -35,10 +35,11 @@ class MoveFilterTest {
         }
     }
 
-    @Test fun 泡沫轴在热身里_器械归到其他() {
-        val rolls = found(MoveFilter("热身", "其他")).map { it.exercise.name }
-        assertEquals(listOf("泡沫轴滚上背", "泡沫轴滚大腿前侧", "泡沫轴滚大腿后侧", "泡沫轴滚小腿"), rolls)
-        assertEquals("别处没有漏标的", rolls, all.filter { "泡沫轴" in it.exercise.name }.map { it.exercise.name })
+    @Test fun 要用器械的热身_器械归到其他() {
+        val geared = found(MoveFilter("热身", "其他")).map { it.exercise.name }
+        assertEquals(listOf("泡沫轴滚上背", "泡沫轴滚大腿前侧", "泡沫轴滚大腿后侧", "泡沫轴滚小腿", "轻打沙袋", "木棍绕肩", "握把俯卧撑", "上下踏板", "斜板拉小腿", "抱球深蹲", "木棍贴背屈髋"), geared)
+        // 说明里写了要用器械的，不能标成徒手
+        found(MoveFilter("热身", "徒手")).forEach { val gear = ExerciseLibrary.find(it.exercise.id, it.exercise.name)!!.gear; assertTrue("${it.exercise.name}：$gear", listOf("泡沫轴", "沙袋", "木棍", "俯卧撑板", "踏板", "斜板", "药球").none { k -> k in gear }) }
     }
 
     @Test fun 选了哪一档就只剩哪一档() {

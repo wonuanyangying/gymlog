@@ -242,15 +242,10 @@ private fun Changes(changes: List<String>) {
 
 @Composable
 private fun PreviewDay(day: PlanDay) = Block {
-    val off = day.offBy()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("${WEEKDAY_NAMES[day.weekday]}  ${day.name}", Modifier.weight(1f), style = Type.heading)
         Hint(if (day.optional) "可练可不练" else "约 ${day.estimatedMinutes()} 分钟")
     }
-    if (off != 0) Text(
-        if (off > 0) "比 $MAX_MINUTES 分钟多 $off 分钟，可能练不完" else "还空 ${-off} 分钟",
-        Modifier.padding(top = 2.dp), style = Type.small, color = MiuixTheme.colorScheme.onTertiaryContainer,
-    )
     if (day.warmUp.isNotEmpty()) {
         val names = day.warmUp.filter { !it.id.startsWith("warm-") }.ifEmpty { day.warmUp }.joinToString("、") { it.name }
         Hint("热身：$names", Modifier.padding(vertical = 8.dp))

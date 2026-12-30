@@ -36,7 +36,7 @@ fun ExerciseEditor(store: Store, today: LocalDate, day: PlanDay, e: Exercise, ed
         e.startIncline?.let { up -> SavedNumber("坡度", "%", up, 1.0, INCLINES, decimal = true) { v -> change { it.copy(incline = v) } } }
         e.startSpeed?.let { fast -> SavedNumber("速度", "km/h", fast, 0.5, SPEEDS, decimal = true) { v -> change { it.copy(speed = v) } } }
     } else StrengthFields(store, today, e, edit, ::change)
-    Hint("改完这天约 ${day.estimatedMinutes()} 分钟" + (day.offText()?.let { "，$it" } ?: "") + "。")
+    Hint("改完这天约 ${day.estimatedMinutes()} 分钟。")
     SecondaryButton("换成别的动作", Modifier.align(Alignment.CenterHorizontally), onSwap)
     PrimaryButton("改好了", onClick = close)
 }

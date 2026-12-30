@@ -11,8 +11,8 @@ class PinyinTest {
     @Test fun 每个动作归到对的字母() {
         // 首字 → 字母，照《新华字典》的音；弹力带念 tán
         val right = mapOf(
-            'A' to "阿", 'B' to "保背波", 'C' to "侧超锤", 'D' to "大单地凳登低动", 'E' to "俄", 'F' to "反俯辅", 'G' to "杠高鸽弓跪", 'H' to "哈后壶户蝴划", 'J' to "集健肩颈卷", 'K' to "开抗靠空",
-            'L' to "两六罗", 'M' to "毛猫牧", 'N' to "鸟农", 'P' to "爬泡跑平", 'Q' to "骑前曲", 'S' to "山上绳史手双死", 'T' to "弹提跳腿臀T", 'W' to "腕", 'X' to "下相箱小行胸悬", 'Y' to "哑眼仰引婴硬原", 'Z' to "早窄战站掌直自钻最坐左",
+            'A' to "阿", 'B' to "保背波抱", 'C' to "侧超锤", 'D' to "大单地凳登低动", 'E' to "俄", 'F' to "反俯辅", 'G' to "杠高鸽弓跪", 'H' to "哈后壶户蝴划", 'J' to "集健肩颈卷", 'K' to "开抗靠空",
+            'L' to "两六罗", 'M' to "毛猫牧木", 'N' to "鸟农", 'P' to "爬泡跑平", 'Q' to "骑前曲轻", 'S' to "山上绳史手双死", 'T' to "弹提跳腿臀T", 'W' to "腕握", 'X' to "下相箱小行胸悬斜", 'Y' to "哑眼仰引婴硬原", 'Z' to "早窄战站掌直自钻最坐左",
         ).flatMap { (letter, firsts) -> firsts.map { it to letter } }.toMap()
         val names = Catalog.library.map { it.exercise.name }
         assertEquals("有没列到的首字，补上再看归得对不对", emptySet<Char>(), names.map { it.first() }.toSet() - right.keys - rare)

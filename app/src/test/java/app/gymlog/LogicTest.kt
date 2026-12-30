@@ -207,7 +207,7 @@ class LogicTest {
             head.getValue("parts").jsonArray.map { it.jsonObject }.forEach { part ->
                 fun int(name: String) = part.getValue(name).jsonPrimitive.int
                 fits(int("at"), int("move") == 1, if (int("k") == 1) 6 else 7)
-                assertTrue("${file.name} 器械颜色", int("c") in 0..8)
+                assertTrue("${file.name} 器械颜色", int("c") in 0..10)
             }
             assertEquals(file.name, n, head.getValue("work").jsonArray.size)
             assertTrue("${file.name} 没标发力的肌肉", head.getValue("on").jsonArray.isNotEmpty())
@@ -263,25 +263,12 @@ class LogicTest {
         assertEquals(listOf("52 分钟", "1 小时", "1 小时 5 分"), listOf(52 * 60L, 3600L, 65 * 60L).map(::formatDuration))
     }
 
-    @Test fun 每个力量日都不超过一小时一刻() {
-        builtInPlan.days.filter { !it.optional }.forEach {
-            assertTrue("${it.title} ${it.estimatedMinutes()} 分钟", it.estimatedMinutes() in 60..MAX_MINUTES)
-        }
-    }
-
     @Test fun 预计时长不会忽然变多变少() {
         // 都不算有氧。每组多出来的那些时间要是漏算了，这里会少一大截
         fun move(id: String, sets: Int, reps: Int) = lift(id).copy(sets = sets, reps = listOf(reps, reps))
         val pull = PlanDay("a", 4, "背 + 手臂", exercises = listOf(move("lat-pulldown", 3, 10), move("seated-row", 3, 10), move("face-pull", 2, 15), move("db-curl", 3, 12), move("cable-pushdown", 2, 12)))
         val legs = PlanDay("b", 5, "腿 + 腹", exercises = listOf(move("goblet-squat", 3, 10), move("leg-curl", 3, 12), move("calf-raise", 3, 15), move("plank", 3, 40)))
         assertTrue("${pull.estimatedMinutes()}", pull.estimatedMinutes() in 52..60); assertTrue("${legs.estimatedMinutes()}", legs.estimatedMinutes() in 49..57)
-    }
-
-    @Test fun 太长太空才提醒() {
-        fun day(sets: Int) = PlanDay("a", 2, "胸", exercises = listOf(lift("db-bench-press").copy(sets = sets), lift("incline-db-press"), lift("db-shoulder-press")))
-        val just = (1..20).last { day(it).estimatedMinutes() <= MAX_MINUTES }
-        assertEquals(0, day(just).offBy()); assertEquals(day(just + 1).estimatedMinutes() - MAX_MINUTES, day(just + 1).offBy())
-        assertTrue("只有三个动作，空得多", day(3).offBy() < 0)
     }
 
     @Test fun 备份导出再导入完全一致() {

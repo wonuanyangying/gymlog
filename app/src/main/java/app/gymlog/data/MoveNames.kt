@@ -203,6 +203,13 @@ T 杠划船=T杆划船
 泡沫轴滚大腿前侧=泡沫轴滚大腿前面,泡沫轴滚股四头肌,泡沫轴放松大腿前侧,泡沫轴放松股四头肌,泡沫轴大腿前侧放松,泡沫轴滚动大腿前侧,大腿前侧泡沫轴放松,股四头肌泡沫轴放松,滚泡沫轴（大腿前侧）
 泡沫轴滚大腿后侧=泡沫轴滚大腿后面,泡沫轴滚腘绳肌,泡沫轴放松大腿后侧,泡沫轴放松腘绳肌,泡沫轴大腿后侧放松,泡沫轴滚动大腿后侧,大腿后侧泡沫轴放松,腘绳肌泡沫轴放松,滚泡沫轴（大腿后侧）
 泡沫轴滚小腿=泡沫轴滚小腿肚,泡沫轴滚小腿后侧,泡沫轴放松小腿,泡沫轴放松小腿肚,泡沫轴放松小腿后侧,泡沫轴小腿放松,泡沫轴滚动小腿,小腿泡沫轴放松,滚泡沫轴（小腿）
+轻打沙袋=打沙袋,沙袋热身,打沙袋热身,击打沙袋,轻击沙袋
+木棍绕肩=木棍过肩,木棍绕环,木棍过顶绕肩,棍子绕肩,长棍绕肩,PVC 管绕肩,PVC 绕肩,握棍绕肩
+握把俯卧撑=俯卧撑板俯卧撑,俯卧撑架俯卧撑,俯卧撑支架俯卧撑,握把式俯卧撑
+上下踏板=踏板上下步,踏板上下,踏板基本步,踏板操基本步
+斜板拉小腿=斜板小腿拉伸,斜板拉伸小腿,斜板拉伸,站斜板拉小腿
+抱球深蹲=药球深蹲,抱药球深蹲,胸前抱球深蹲,软药球深蹲
+木棍贴背屈髋=木棍屈髋,木棍髋铰链,贴棍屈髋,背棍屈髋
 """
 
 /** AI 常用的英文名。目录里的英文 id（例如 lat-pulldown）本身就认得，db 和 dumbbell、单复数算一样，都不用再写；“bench press”这种分不清器械的一样不收。 */
@@ -364,6 +371,13 @@ T 杠划船=landmine row
 泡沫轴滚大腿前侧=foam roll quadriceps,foam rolling quads,foam roller quads,quad foam roll,quad foam rolling
 泡沫轴滚大腿后侧=foam roll hamstrings,foam rolling hamstrings,foam roller hamstrings,hamstring foam roll,hamstring foam rolling
 泡沫轴滚小腿=foam roll calf,foam rolling calves,foam roller calves,calf foam roll,calf foam rolling
+轻打沙袋=heavy bag,punching bag,bag work,light bag work
+木棍绕肩=shoulder pass through,shoulder pass-through,shoulder dislocate,shoulder dislocates,pvc pass through,stick pass through
+握把俯卧撑=push-up handles,push up handles,push-up bar push-up
+上下踏板=basic step,step aerobics,aerobic step up
+斜板拉小腿=slant board calf stretch,incline board calf stretch
+抱球深蹲=medicine ball squat,med ball squat,medicine ball goblet squat
+木棍贴背屈髋=dowel hip hinge,stick hip hinge,pvc hip hinge
 """
 
 /** 括号里这些话不影响是哪个动作。别的备注一律当成另一种做法，不去猜。 */

@@ -8,9 +8,8 @@ import kotlin.math.roundToInt
 /** 训练规则。全部是纯函数，不碰界面和文件。 */
 
 const val LIGHT_SETS = 2
-/** 一次大约练多久，和最多练多久：一小时多一点可以，最多一小时一刻。 */
+/** 不知道练了多久时先填这个。只是个大概，不拿它卡计划：练多久他自己看着办。 */
 const val SESSION_MINUTES = 70
-const val MAX_MINUTES = 75
 private const val CHECK_IN_WEEK = 5
 private const val WARM_UP_MINUTES = 9.0
 
@@ -30,13 +29,19 @@ fun AppData.dayFor(date: LocalDate): PlanDay? {
     return plan.days.find { it.weekday == date.weekdayIndex() }
 }
 
-/** 补以前的记录时用：打过卡的日子只列当时有的动作，标题也用当时的，不套后来改过的计划。 */
+/** 补以前的记录时用：打过卡的日子只列当时有的动作，标题和热身也用当时的，不套后来改过的计划。 */
 fun AppData.pastDayFor(date: LocalDate): PlanDay? {
     val day = dayFor(date) ?: return null
     val s = savedSession(date, day)?.takeIf { it.hasDone } ?: return day
     val then = s.items.map { it.exerciseId }.toSet() + s.hidden + s.swaps.keys
-    return day.copy(title = s.title, exercises = day.exercises.filter { it.id in then })
+    // 热身后来换过的，记录里只知道勾过哪几步，就只列那几步。列现在的，看着像当时没做完
+    val warmUp = if (day.warmUp.map { it.id }.containsAll(s.warmUpDone)) day.warmUp else s.warmUpDone.map { warmUpMove(it, day) }
+    return day.copy(title = s.title, warmUp = warmUp, exercises = day.exercises.filter { it.id in then })
 }
+
+/** 勾过的热身只存了 id，叫什么从计划、上一份计划和动作库里找。都没有的是文字导入的目录外动作，id 就是名字。 */
+fun AppData.warmUpMove(id: String, day: PlanDay): WarmUpMove =
+    (listOf(day) + plan.days + previousPlan?.days.orEmpty()).flatMap { it.warmUp }.plus(Catalog.warmUps).find { it.id == id } ?: WarmUpMove(id, Catalog.find(id)?.name ?: id)
 
 private fun AppData.savedSession(date: LocalDate, day: PlanDay) = sessions.find { it.date == date.toString() && it.dayId == day.id }
 

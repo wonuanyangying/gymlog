@@ -530,13 +530,13 @@ private class Scene(context: Context, private val background: FloatArray, gearDa
         const val SHADOW_HEIGHT = 0.03f
         val SOLID = FloatArray(4)
         val SHADOW = floatArrayOf(.10f, .12f, .18f, .055f)
-        // 0 软垫 1 钢架 2 铸铁 3 亮钢 4 地垫 5 墙 6 橡胶把套 7 木头 8 弹力带
+        // 0 软垫 1 钢架 2 铸铁 3 亮钢 4 地垫 5 墙 6 橡胶把套 7 木头 8 弹力带 9 粉（泡沫轴）10 绿（踏板）
         val GEAR_COLORS = arrayOf(
             floatArrayOf(.17f, .18f, .20f), floatArrayOf(.62f, .64f, .68f), floatArrayOf(.24f, .25f, .28f), floatArrayOf(.80f, .82f, .85f), floatArrayOf(.70f, .74f, .81f),
-            floatArrayOf(.90f, .91f, .94f), floatArrayOf(.30f, .31f, .34f), floatArrayOf(.70f, .56f, .42f), floatArrayOf(.20f, .46f, .86f),
+            floatArrayOf(.90f, .91f, .94f), floatArrayOf(.30f, .31f, .34f), floatArrayOf(.70f, .56f, .42f), floatArrayOf(.20f, .46f, .86f), floatArrayOf(.93f, .56f, .70f), floatArrayOf(.55f, .74f, .20f),
         )
         /** 反光，-1 是墙：明暗压平。 */
-        val GEAR_SHINE = floatArrayOf(0f, .10f, .05f, .28f, 0f, -1f, 0f, 0f, .05f)
+        val GEAR_SHINE = floatArrayOf(0f, .10f, .05f, .28f, 0f, -1f, 0f, 0f, .05f, .05f, .05f)
     }
 }
 

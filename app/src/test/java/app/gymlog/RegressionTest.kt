@@ -35,6 +35,20 @@ class RegressionTest {
         assertEquals(tue to "", backupName("健身打卡自动备份-2026-12-29.json")); assertEquals(tue to "14点32分05秒 清空前", backupName("健身打卡自动备份-2026-12-29 14点32分05秒 清空前.json"))
         assertEquals(tue to "", backupName("健身打卡自动备份-2026-12-29 (1).json")); assertNull(backupName("健身打卡备份-2026-12-29.json")); assertNull(backupName("别的.json"))
     }
+    @Test fun `换了热身以后_以前打过的勾还对得上`() {
+        fun Store.shown() = data.pastDayFor(tue)!!.warmUp.map { it.id }
+        val old = fourthPlan.dayOn(2)!!.warmUp.map { it.id }; val new = builtInPlan.dayOn(2)!!.warmUp.map { it.id }; val s = newStore(); s.update { it.copy(plan = fourthPlan) }
+        s.complete(tue, "db-bench-press"); assertEquals("那天没勾热身，列计划里的", old, s.shown())
+        s.setWarmUp(tue, s.data.dayFor(tue)!!, old.dropLast(1).toSet()); assertEquals("计划没变，漏了哪步看得出来", old, s.shown())
+        s.update { it.copy(plan = builtInPlan) }
+        assertEquals("换了计划，列当时勾过的，顺序也照当时", old.dropLast(1), s.shown()); assertEquals("名字认得出", "猫牛式", s.data.pastDayFor(tue)!!.warmUp.first { it.id == "cat-cow" }.name)
+        assertEquals("今天照新的来", new, s.data.dayFor(tue)!!.warmUp.map { it.id }); assertEquals("存的一个没少", old.dropLast(1).toSet(), s.data.sessions.single().warmUpDone)
+        s.setWarmUp(tue, s.data.dayFor(tue)!!, setOf(new[1])); assertEquals("勾的是新热身，就列新的", new, s.shown())
+        // 导入过的计划，热身里可以有动作库里的动作，也可以是目录外的
+        s.update { it.copy(plan = (parseImport("周二\n热身：开合跳 30 秒、转转手腕 20 下\n哑铃卧推 3×10", it) as Imported.NewPlan).plan, sessions = emptyList(), previousPlan = null) }
+        val mine = s.data.dayFor(tue)!!; assertEquals(2, mine.warmUp.size); s.setWarmUp(tue, mine, mine.warmUp.map { it.id }.toSet()); s.complete(tue, "db-bench-press")
+        s.update { it.copy(plan = builtInPlan) }; assertEquals("换回自带计划，名字还认得出，一步不少", listOf("开合跳", "转转手腕"), s.data.pastDayFor(tue)!!.warmUp.map { it.name })
+    }
     @Test fun `改了重量算法_不照搬旧数字也不混着比`() {
         val wed = tue.plusDays(1); val s = newStore()
         s.complete(wed, "goblet-squat", 20.0, 12); s.complete(wed.plusWeeks(1), "goblet-squat", 20.0, 12)

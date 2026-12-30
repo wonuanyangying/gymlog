@@ -64,14 +64,3 @@ fun PlanDay.move(exerciseId: String, by: Int): PlanDay {
     if (from < 0 || to !in exercises.indices) return this
     return copy(exercises = exercises.toMutableList().apply { add(to, removeAt(from)) })
 }
-
-/** 超过最多能练的时长就返回多出几分钟；比平时短很多就返回负数，空了几分钟；差不多返回 0。 */
-fun PlanDay.offBy(): Int {
-    if (optional || exercises.none { !it.isCardio }) return 0
-    val minutes = estimatedMinutes()
-    return when {
-        minutes > MAX_MINUTES -> minutes - MAX_MINUTES
-        minutes < SESSION_MINUTES - 12 -> minutes - SESSION_MINUTES
-        else -> 0
-    }
-}

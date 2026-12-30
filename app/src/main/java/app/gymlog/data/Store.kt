@@ -18,7 +18,7 @@ import java.time.LocalDate
  */
 class Store(
     private val dir: File, private val firstPlan: () -> Plan = { Plan() }, val folder: String = "",
-    private val secondPlan: () -> Plan = { Plan() }, private val defaultPlan: () -> Plan,
+    private val secondPlan: () -> Plan = { Plan() }, private val fourthPlan: () -> Plan = { Plan() }, private val defaultPlan: () -> Plan,
 ) {
     private val file = File(dir, "gymlog.json")
 
@@ -84,7 +84,7 @@ class Store(
         if (builtInPlan >= BUILT_IN_PLAN) return this
         val second = if (builtInPlan < 2) fromFirst() else this
         // 新计划是给第一个用户定的，后来加的用户留着自己那份
-        return (if (folder.isEmpty()) second.fromSecond().fromThird() else second).copy(builtInPlan = BUILT_IN_PLAN)
+        return (if (folder.isEmpty()) second.fromSecond().fromThird().fromFourth() else second).copy(builtInPlan = BUILT_IN_PLAN)
     }
 
     /** 第一版：以前练过的日子标到日历上，“上肢 A”换成按胸背腿分的计划。 */
@@ -116,11 +116,22 @@ class Store(
         ).dropUntouched(LocalDate.now())
     }
 
-    /** 第三版：热身第一步加上滚泡沫轴。别的一样，所以拿新计划去掉这一步来认。 */
+    /** 第三版：热身第一步加上滚泡沫轴。别的一样，所以拿第四版去掉这一步来认。 */
     private fun AppData.fromThird(): AppData {
-        val new = defaultPlan()
+        val new = fourthPlan()
         val before = new.days.map { d -> d.copy(warmUp = d.warmUp.filterNot { it.id.startsWith("foam-roll-") }) }
         return if (plan.days == before) copy(plan = plan.copy(days = new.days)) else this
+    }
+
+    /**
+     * 第四版：热身换成用健身房现成器械的。动作改没改过都换，只要那天的热身和第四版自带的一字不差；自己改过热身的，和更早的版本里改过计划的，都不动。
+     * 今天改计划以前的那份也一起换，不然一点“撤销今天的修改”，旧热身又回来了。
+     */
+    private fun AppData.fromFourth(): AppData {
+        val new = defaultPlan()
+        val swaps = fourthPlan().days.associate { it.warmUp to new.dayOn(it.weekday)?.warmUp.orEmpty() }
+        fun Plan.rewarmed() = copy(days = days.map { it.copy(warmUp = swaps[it.warmUp] ?: it.warmUp) })
+        return copy(plan = plan.rewarmed(), beforeEdit = beforeEdit?.rewarmed())
     }
 
     /** 动作没动、只改过名字、开始日期或周数的，这几项要留着。 */
@@ -150,7 +161,7 @@ class Store(
         val EARLIER_DAYS = BuildConfig.EARLIER_DAYS.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 
         /** 旧数据要换一次格式或内置计划时加 1，在 upgraded() 里写怎么换。 */
-        const val BUILT_IN_PLAN = 4
+        const val BUILT_IN_PLAN = 5
         private const val OLD_NAME = "上下肢交替四练"
         private val OLD_TITLES = setOf("上肢 A", "下肢 A", "上肢 B", "下肢 B")
 
@@ -159,7 +170,7 @@ class Store(
 
         fun open(context: Context, dir: File, folder: String): Store {
             fun plan(name: String) = context.assets.open(name).bufferedReader().use { AppJson.decodeFromString(Plan.serializer(), it.readText()) }
-            return Store(dir, { plan("plan_v1.json") }, folder, { plan("plan_v2.json") }) { plan("default_plan.json") }
+            return Store(dir, { plan("plan_v1.json") }, folder, { plan("plan_v2.json") }, { plan("plan_v4.json") }) { plan("default_plan.json") }
         }
     }
 }

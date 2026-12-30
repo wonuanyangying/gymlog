@@ -36,7 +36,7 @@ class ImportTest {
 
     @Test fun 提示词里的计划能原样导回() {
         val prompt = current.aiPrompt("周四想轻一点", LocalDate.parse("2026-12-23"))
-        assertTrue("周四想轻一点" in prompt && "最多 75 分钟" in prompt)
+        assertTrue("周四想轻一点" in prompt && "时间不卡死" in prompt)
         assertTrue("健身房有跑步机、没有腿举机", "健身房有跑步机，没有腿举机" in prompt && "没有跑步机" !in prompt)
         val json = prompt.substringAfter("【现在的计划】\n").substringBefore("\n\n【输出要求】")
         assertEquals(plan.days, import(json).days)

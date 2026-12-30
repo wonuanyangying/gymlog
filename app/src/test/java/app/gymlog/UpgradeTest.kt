@@ -13,7 +13,7 @@ class UpgradeTest {
     /** 用 app 以前练过的日子写在 local.properties 里，没写的电脑上是空的，两种都要对。旧版只记了“之前练过 6 天”。 */
     private val earlier = Store.EARLIER_DAYS.map(::day).toSet()
     private val counted = maxOf(6, earlier.size)
-    private fun open(dir: java.io.File) = Store(dir, { plan }, secondPlan = { secondPlan }) { builtInPlan }
+    private fun open(dir: java.io.File) = Store(dir, { plan }, secondPlan = { secondPlan }, fourthPlan = { fourthPlan }) { builtInPlan }
     private fun load(old: AppData): Store = Files.createTempDirectory("g").toFile().let { dir -> dir.resolve("gymlog.json").writeText(old.toBackupText()); open(dir) }
     private val AppData.nowPlan get() = plan.copy(startOver = emptyMap())
     private fun Plan.allMoves() = days.flatMap { d -> d.exercises.map { it.id to it.sets } }.sortedBy { it.first }
@@ -24,7 +24,7 @@ class UpgradeTest {
         assertEquals(listOf("有氧", "胸肩", "腿臀", "背臂", "腿腹"), secondPlan.days.map { it.shortName() })
         assertTrue(secondPlan.days.all { it.partsHint() == null })
     }
-    @Test fun `现在的计划_胸背腿都一周两次_不用没有的器械_练得完`() {
+    @Test fun `现在的计划_胸背腿都一周两次_不用没有的器械`() {
         val days = builtInPlan.days.filter { !it.optional }
         assertEquals(listOf("跑步机爬坡", "胸 + 背 + 肩", "腿 + 臀", "背 + 胸 + 手臂", "腿 + 腹"), builtInPlan.days.map { it.name })
         assertEquals(listOf("有氧", "胸背", "腿臀", "背胸", "腿腹"), builtInPlan.days.map { it.shortName() })
@@ -32,7 +32,6 @@ class UpgradeTest {
         val moves = builtInPlan.days.flatMap { it.exercises }
         assertTrue("健身房没有腿举机", moves.none { it.id == "leg-press" }); assertTrue("有氧都在跑步机上", moves.filter { it.isCardio }.all { it.id == "treadmill-incline" && it.incline != null && it.speed != null })
         assertTrue("都是动作库里有的", moves.filter { !it.isCardio }.all { Catalog.find(it.id)?.name == it.name })
-        days.forEach { assertEquals("${it.name} ${it.estimatedMinutes()} 分钟", 0, it.offBy()) }
         assertTrue(builtInPlan.days.all { it.partsHint() == null })
         assertEquals("和 plans 里的那份一样", (parseImport(java.io.File("../plans/优化版计划.json").readText(), AppData(plan = builtInPlan)) as Imported.NewPlan).plan.allMoves(), builtInPlan.allMoves())
     }
@@ -121,12 +120,35 @@ class UpgradeTest {
     }
     @Test fun `第三版升级_热身加上泡沫轴_别的不动_改过的不加`() {
         // 第三版：同一份计划，热身里还没有泡沫轴
-        fun AppData.third() = copy(builtInPlan = 3, plan = plan.copy(days = plan.days.map { d -> d.copy(warmUp = d.warmUp.filterNot { "泡沫轴" in it.name }) }))
+        fun AppData.third() = copy(builtInPlan = 3, plan = plan.copy(days = fourthPlan.days.map { d -> d.copy(warmUp = d.warmUp.filterNot { "泡沫轴" in it.name }) }))
         val now = load(second()).data; val old = now.third()
         assertEquals("四个力量日都有", listOf("泡沫轴滚上背", "泡沫轴滚大腿前侧", "泡沫轴滚上背", "泡沫轴滚大腿后侧"), now.plan.days.filter { !it.optional }.map { it.warmUp.first().name })
-        assertNotEquals(old.plan, now.plan); assertEquals("只多了热身第一步，起步重量、旧计划、记录都不动", now, load(old).data)
+        assertNotEquals(old.plan, now.plan); assertEquals("只有热身换成新的，起步重量、旧计划、记录都不动", now, load(old).data)
         val mine = old.copy(plan = old.plan.editDay(2) { d -> d.edit("lateral-raise") { it.copy(sets = 3) } })
         assertEquals("自己改过计划的不动", mine.copy(builtInPlan = Store.BUILT_IN_PLAN), load(mine).data)
+    }
+    @Test fun `第四版升级_只换热身_自己改过的动作一个不动`() {
+        // 计划改过好几处，还挪过一天；周五的热身是自己改的
+        val mine = fourthPlan.copy(planName = "我的").editDay(2) { d -> d.edit("db-bench-press") { it.copy(sets = 5) }.plus(listOf(lift("shrug"))) }.editDay(3) { it.copy(weekday = 6) }
+            .editDay(5) { it.copy(warmUp = it.warmUp.take(2)) }
+        val old = second().copy(builtInPlan = 4, plan = mine, beforeEdit = fourthPlan, editedOn = "2026-12-05", previousPlan = fourthPlan)
+        val now = load(old).data; fun Plan.warm(day: Int) = dayOn(day)!!.warmUp.map { it.id }
+        assertEquals("动作、名字、哪天练什么都不动", mine.copy(days = mine.days.map { it.copy(warmUp = emptyList()) }), now.plan.copy(days = now.plan.days.map { it.copy(warmUp = emptyList()) }))
+        for ((day, was) in listOf(2 to 2, 6 to 3, 4 to 4)) assertEquals("周$day", builtInPlan.warm(was), now.plan.warm(day))
+        assertEquals("热身自己改过的不动", mine.warm(5), now.plan.warm(5)); assertEquals("撤销今天的修改，也是新热身", builtInPlan.days, now.beforeEdit!!.days)
+        assertEquals("除了这两份计划，别的都不动", old, now.copy(plan = old.plan, beforeEdit = old.beforeEdit, builtInPlan = 4)); assertEquals("再打开不会又换一次", now, load(now).data)
+        assertEquals("没改过的，换完和现在自带的一样", builtInPlan.days, load(old.copy(plan = fourthPlan)).data.plan.days)
+        val dir = Files.createTempDirectory("g").toFile(); dir.resolve("gymlog.json").writeText(old.toBackupText())
+        assertEquals("别的用户不动", mine, Store(dir, { plan }, "小明", { secondPlan }, { fourthPlan }) { builtInPlan }.data.plan)
+    }
+    @Test fun `现在的计划和第四版_只差热身`() {
+        assertEquals(fourthPlan.copy(days = fourthPlan.days.map { it.copy(warmUp = emptyList()) }), builtInPlan.copy(days = builtInPlan.days.map { it.copy(warmUp = emptyList()) }))
+        // 每一步都在热身目录里，先滚泡沫轴，最后拿轻的试做；默认热身也是这一套
+        builtInPlan.days.filter { !it.optional }.forEach { d ->
+            val ids = d.warmUp.map { it.id }; assertTrue(d.title, ids.size in 5..6 && ids.first().startsWith("foam-roll-") && ids.last() == "warm-light" && Catalog.warmUps.map { it.id }.containsAll(ids))
+            assertEquals(d.title, d.warmUp.map { it.name }, ids.map { id -> Catalog.warmUps.first { it.id == id }.name })
+        }
+        for (day in 2..4) assertEquals("周$day", builtInPlan.dayOn(day)!!.warmUp, Catalog.warmUpFor(builtInPlan.dayOn(day)))
     }
     @Test fun `换成新计划后_第一次按计划的重量_练过一次就照旧`() {
         val s = load(second()); val first = day("2026-12-30"); val next = day("2027-01-06")

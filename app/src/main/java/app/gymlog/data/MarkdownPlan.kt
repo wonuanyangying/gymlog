@@ -895,6 +895,8 @@ private class Move(val text: String, val name: String, val known: Boolean, val l
     val notes = mutableListOf<String>()
     val cues = mutableListOf<String>()
     var distance = false
+    /** 写在“有氧”下面的。 */
+    var cardio = false
     /** 小标题上写的“每个动作 3 组”，管它下面的每个动作。 */
     var common: Found? = null
     /** 组数、次数是一行一行写的，后面的“休息：90秒”也只说它。 */
@@ -1289,7 +1291,7 @@ private class PlanReader(private val known: Known, private val lines: List<Line>
         if (e != null && !e.counted && !e.known && l.rank > e.line.rank) e.group = true
         // “高位下拉或引体向上”只取第一个，原话留在备注里
         val choice = cleanName(s.name).takeIf { n.known && n.names.size == 1 && it.split(CHOICE).count { part -> CHINESE in part } > 1 }
-        val moves = n.names.map { name -> Move(l.row ?: text, name, n.known, n.like, l).also { it.fill(s); it.distance = s.distance; it.common = common; it.notes += listOfNotNull(choice, s.extra.ifEmpty { null }) } }
+        val moves = n.names.map { name -> Move(l.row ?: text, name, n.known, n.like, l).also { it.fill(s); it.distance = s.distance; it.common = common; it.cardio = part == Part.CARDIO; it.notes += listOfNotNull(choice, s.extra.ifEmpty { null }) } }
         stand?.let { st ->
             if (part != Part.CARDIO) st.group = true
             else if (moves.all { it.sets == null && it.reps == null }) { d.moves -= st; moves.filter { it.time == null }.forEach { it.fill(st) }; stand = null }
@@ -1490,12 +1492,17 @@ private class PlanReader(private val known: Known, private val lines: List<Line>
     private fun idOf(m: Move) = known.identify(m.name, "").second
     private fun isCardio(m: Move): Boolean {
         Catalog.find(idOf(m))?.let { return it.isCardio }
-        return !m.known && CARDIO_WORD in m.name.key() && m.sets == null && m.reps == null && (m.time == null || m.minutes)
+        // 表格里组数一栏给有氧填个 1，不算分组做
+        if (m.sets != null && m.sets != listOf(1) || m.reps != null) return false
+        // 沙袋、踏板只在热身目录里。写在“有氧”下面的，或者一做就是 5 分钟以上的，是有氧，不是“3 组，每组 600 秒”；猫牛式 1 分钟这种短的照旧
+        return if (m.known) isWarmUp(m.name) && (m.cardio && m.minutes || m.time.orEmpty().any { it >= 300 }) else CARDIO_WORD in m.name.key() && (m.time == null || m.minutes)
     }
 
     /** 数字说得通才算读懂。readPlan 遇到不对的数字会整份拒绝，这里先挑出来，只跳过这一行。 */
     private fun understood(m: Move): Boolean {
         if (isCardio(m)) return m.time?.let { it.last() * rounds(m) in 60..18_000 } ?: m.known
+        // “有氧”下面只写了打沙袋，没写多久
+        if (m.cardio && m.known && !m.counted && isWarmUp(m.name)) return false
         if (m.sets.orEmpty().any { it !in 1..10 } || m.reps.orEmpty().any { it !in 1..200 } || m.time.orEmpty().any { it !in 1..600 }) return false
         // “核心训练 10 分钟”不知道练什么；“高抬腿 1 分钟”是坚持一分钟
         if (!m.known && m.sets == null && m.minutes && m.time!!.last() > 300) return false
@@ -1609,9 +1616,9 @@ private class PlanReader(private val known: Known, private val lines: List<Line>
         }
         val skipped = listOfNotNull(notice) + days.flatMap { d ->
             val used = placed.any { it.second === d }
-            // 写了练什么、却一个动作都没读出来的日子，也要告诉用户
+            // 写了练什么、却一个动作都没读出来的日子，也要告诉用户。只读出热身的也算
             val free = if (d.head.weekdays.isEmpty()) d.head.tags.none { it in tagged } else d.head.weekdays.any { w -> placed.none { it.first == w } }
-            val empty = free && d !in ready && d !in told && !d.rest && !d.optional && d.title.isNotEmpty()
+            val empty = free && d !in ready && d !in told && !d.rest && !d.optional && (d.title.isNotEmpty() || d.warmUps.isNotEmpty())
             if (used) d.missed else if (d in late) listOf(d.line.text) else if (empty) d.missed.ifEmpty { listOf(d.line.text) } else emptyList()
         } + strays.flatMap { d ->
             val moves = exercises(d).filter { it.real && it.counted && !isCardio(it) && STRETCH !in it.name.key() }
@@ -1642,8 +1649,8 @@ private class PlanReader(private val known: Known, private val lines: List<Line>
         val exercises = moves.map { m ->
             if (!isCardio(m)) return@map lift(m)
             // 一天两段有氧，id 不能一样
-            val id = known.cardioId(weekday, m.name) ?: Catalog.idOf(m.name) ?: "cardio-${DAY_IDS[weekday]}"
-            val other = if (ids.add(id)) null else "cardio-${DAY_IDS[weekday]}-${ids.size + 1}".also { ids += it }
+            val id = known.cardioId(weekday, m.name) ?: Catalog.idOf(m.name)?.takeIf { Catalog.find(it) != null } ?: "cardio-${DAY_IDS[weekday]}"
+            val other = if (ids.add(id)) null else generateSequence(2) { it + 1 }.map { "cardio-${DAY_IDS[weekday]}-$it" }.first { ids.add(it) }
             // 分组做的合成总时长，怎么分的写进备注。只写了次数的（跳绳 100 下）按一分钟一百下估
             val rounds = rounds(m)
             val each = m.time?.last()

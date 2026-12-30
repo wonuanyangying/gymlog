@@ -140,10 +140,7 @@ private fun DayRow(day: PlanDay, onOpen: () -> Unit, onCopy: () -> Unit, onSwap:
             Column(Modifier.weight(1f)) {
                 Text(day.name, style = Type.item)
                 if (day.exercises.isEmpty()) Warn("还没加动作")
-                else {
-                    Hint("约 ${day.estimatedMinutes()} 分钟，${day.exercises.size} 个动作" + if (day.optional) "，可练可不练" else "")
-                    day.offText()?.let { Warn(it) }
-                }
+                else Hint("约 ${day.estimatedMinutes()} 分钟，${day.exercises.size} 个动作" + if (day.optional) "，可练可不练" else "")
             }
         }
         Box {
@@ -187,16 +184,6 @@ internal fun NameField(label: String, saved: String, onSave: (String) -> Unit) =
 
 @Composable
 internal fun Warn(text: String, modifier: Modifier = Modifier) = Text(text, modifier, style = Type.small, color = MiuixTheme.colorScheme.onTertiaryContainer)
-
-/** 太长或者太空时的提醒，差不多就返回 null。 */
-internal fun PlanDay.offText(): String? {
-    val off = offBy()
-    return when {
-        off > 0 -> "比 $MAX_MINUTES 分钟多 $off 分钟"
-        off < 0 -> "还空 ${-off} 分钟"
-        else -> null
-    }
-}
 
 // ---------- 整次编辑能一起撤销 ----------
 

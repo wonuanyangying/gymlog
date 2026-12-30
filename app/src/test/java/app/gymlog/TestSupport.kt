@@ -14,6 +14,8 @@ private fun readPlan(name: String) = AppJson.decodeFromString(Plan.serializer(),
 internal val plan: Plan = readPlan("plan_v1.json")
 /** 第二版自带的计划，2026-12-28 以前用的。 */
 internal val secondPlan: Plan = readPlan("plan_v2.json")
+/** 第四版自带的计划：和现在的只差热身。 */
+internal val fourthPlan: Plan = readPlan("plan_v4.json")
 /** 现在自带的计划。 */
 internal val builtInPlan: Plan = readPlan("default_plan.json")
 internal fun day(s: String) = LocalDate.parse(s)

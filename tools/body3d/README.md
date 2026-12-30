@@ -1,6 +1,6 @@
 # 3D 人体和动作
 
-app 里的 205 个 3D 动作都从这里生成。人体来自开源项目 MakeHuman（CC0，见 `raw/LICENSE.ASSETS.md`），骨骼、肌肉分块、姿势求解、器械和动作都是自己写的代码。只需要 Node 和本机的 Chrome（截图用），小图和拼图还要 Python 的 Pillow。
+app 里的 212 个 3D 动作都从这里生成。人体来自开源项目 MakeHuman（CC0，见 `raw/LICENSE.ASSETS.md`），骨骼、肌肉分块、姿势求解、器械和动作都是自己写的代码。只需要 Node 和本机的 Chrome（截图用），小图和拼图还要 Python 的 Pillow。
 
 目标：每个动作一眼看上去就是健身房里标准的做法。看的人是新手，会照着学，**姿势错了就是教错**。
 
@@ -26,7 +26,7 @@ app 里的 205 个 3D 动作都从这里生成。人体来自开源项目 MakeHu
 
 ## 目录
 
-- `moves/`：动作。`basics`、`basics-more` 是样板，每一类动作各一个；`press` 推，`pull` 拉，`arms`、`arms-more` 手臂，`legs`、`squats` 蹲和弓步，`hinge`、`glutes` 硬拉和臀，`leg-machines` 腿部器械和有氧器械，`chest`、`chest-machines`、`back`、`shoulders`、`core`、`warmup`、`cardio`、`stretch`，`roll` 是泡沫轴（轴不打滑地滚、皮肤贴着轴、手脚钉在地上，都由里面的 `rollMove` 算；再加一个部位，写从哪滚到哪、什么姿势、哪只手撑着就行），`mixed` 是蝴蝶机、龙门架、猫牛式、单臂划船这些。
+- `moves/`：动作。`basics`、`basics-more` 是样板，每一类动作各一个；`press` 推，`pull` 拉，`arms`、`arms-more` 手臂，`legs`、`squats` 蹲和弓步，`hinge`、`glutes` 硬拉和臀，`leg-machines` 腿部器械和有氧器械，`chest`、`chest-machines`、`back`、`shoulders`、`core`、`warmup`、`cardio`、`stretch`，`roll` 是泡沫轴（轴不打滑地滚、皮肤贴着轴、手脚钉在地上，都由里面的 `rollMove` 算；再加一个部位，写从哪滚到哪、什么姿势、哪只手撑着就行），`gym-bag`、`gym-stick`、`gym-board`、`gym-step`、`gym-slant` 是照他健身房热身区的东西画的（立式沙袋和拳套、长木棍、俯卧撑板、绿色踏板、拉小腿的斜板和软药球），`mixed` 是蝴蝶机、龙门架、猫牛式、单臂划船这些。
 - `move.mjs`：写动作的接口和自动取景。`lib.mjs`：好几个动作都用的算法。`gear.mjs`：器械。`fit.mjs`：贴合凳面、地面，算重心。
 - `rig.mjs`：骨骼求解。`body.mjs`、`mesh.mjs`、`muscles.mjs`：人体模型和肌肉分块。
 - `bake.mjs`、`decode.mjs`：打包成 app 读的格式和还原。`*.vert`、`*.frag`：app 和这里共用的着色器。
@@ -107,7 +107,7 @@ move('id', { on: 'chest / frontDelt triceps', cam: [38, 22], effort: 'go', ref: 
 
 手里：`dumbbell(s) barbell shortBar(lib) ezHeld kettlebell plate medball rope dHandle trapBar abWheel band`；凳垫：`mat flatBench inclineBench step`（`inclineBench({ stand: false })` 装在机器上用，靠背和坐垫之间有支架，坐垫到地面要自己接）；架子：`tower`（绳索架，`face` 转方向，`pull(手里的点, 静止长度)` 画钢缆并让配重升降）、`stack`（固定器械背后的配重箱）、`uprights smith pullBar dipBars wall`；滚筒垫 `roller(S, …)`；自己拼：`box cyl tube cable ball shift turn face`。
 
-颜色编号：0 黑软垫 1 钢架 2 铸铁 3 亮钢 4 地垫 5 墙 6 橡胶把套 7 木头 8 蓝色强调（弹力带）。
+颜色编号：0 黑软垫 1 钢架 2 铸铁 3 亮钢 4 地垫 5 墙 6 橡胶把套 7 木头 8 蓝色强调（弹力带）9 粉（泡沫轴，他健身房的就是这个颜色）10 绿（有氧踏板）。加颜色要和 `ui/Body3D.kt` 里的 `GEAR_COLORS`、`GEAR_SHINE` 一起改。
 
 - 看得出是哪种机器，坐垫、靠背、把手、摆臂、配重或挂片都有；会动的部分连着转轴、跟着手或脚走；架子落地。
 - 机器的摆臂用 `rod(转轴, 朝向的点, 固定长度)`，不要用 `tube` 直接连到手或垫子上：距离一变，杆就像伸缩杆一样变长变短。
@@ -158,7 +158,7 @@ node claims.mjs 动作id,动作id
 5. 中途每一刻都合理，不只是起止两帧：杠走直线或标准弧线，没有突然跳动。
 6. 镜头里人占画面大部分，一眼看出在做什么、练哪里；相近的动作要看得出区别（上斜和平板、正握和反握、宽距和窄距）。
 
-目前 205 个动作 `check.mjs` 一条提示都没有，加完新动作也要保持。其中有三处是放宽了界限、看过图确认看不出来的：`burpee`、`inchworm`、`single-leg-rdl` 写了 `snap`（跳起来、手一步一步快抬快落、后脚起步离地）；`single-leg-rdl` 的后脚起步、落地那一瞬间（约 0.15 秒）脚尖贴着地拖 5.5 厘米，检查脚本抽样没那么密，报不出来；试过早点屈膝，只能降到 4 厘米。`audit.mjs` 里确认过可以接受的：`wrist-curl` 手腕折 52 度是动作本身；`wall-angel`、`wall-sit` 手压进墙 1.4 厘米。
+目前 212 个动作 `check.mjs` 一条提示都没有，加完新动作也要保持。其中有四处是放宽了界限、看过图确认看不出来的：`burpee`、`inchworm`、`single-leg-rdl`、`bag-punch` 写了 `snap`（跳起来、手一步一步快抬快落、后脚起步离地、出拳本来就快）；`single-leg-rdl` 的后脚起步、落地那一瞬间（约 0.15 秒）脚尖贴着地拖 5.5 厘米，检查脚本抽样没那么密，报不出来；试过早点屈膝，只能降到 4 厘米。`audit.mjs` 里确认过可以接受的：`wrist-curl` 手腕折 52 度是动作本身；`wall-angel`、`wall-sit` 手压进墙 1.4 厘米。`stick-pass` 绕到身后时肘尖朝里朝下、手心朝上，不是画反了：两手一直握着棍子，前臂翻到头以后只能这样（算法和试过的别的转法写在 `gym-stick.mjs` 的注释里）；中指有一截陷进棍子，放得很大才看得见。
 
 ## 检查全绿也可能是错的
 

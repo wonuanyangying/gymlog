@@ -17,7 +17,7 @@ class PlanEditTest {
         assertEquals("周日排在最后", 0, opened.days.last().weekday)
         assertEquals("sun", opened.days.last().id)
         assertTrue(opened.dayOn(0)!!.exercises.isEmpty() && opened.dayOn(0)!!.warmUp.isNotEmpty())
-        assertEquals("空计划也有默认热身，先滚泡沫轴，最后是拿轻重量试一试", 6, Plan().newDay(2).dayOn(2)!!.warmUp.size)
+        assertEquals("空计划也有默认热身，先滚泡沫轴，最后是拿轻重量试一试", 5, Plan().newDay(2).dayOn(2)!!.warmUp.size)
     }
 
     @Test fun 全部改成休息() {
@@ -85,19 +85,10 @@ class PlanEditTest {
         assertEquals(d, d.move("没有这个", 1))
     }
 
-    @Test fun 和一小时比多还是少() {
-        assertEquals(0, plan.dayOn(2)!!.offBy())
-        assertTrue(plan.dayOn(2)!!.plus(listOf(lift("barbell-squat"), lift("deadlift"))).offBy() > 5)
-        assertTrue(PlanDay(weekday = 1, exercises = listOf(lift("shrug"))).offBy() < -12)
-        assertEquals("可练可不练的不管", 0, PlanDay(weekday = 1, optional = true, exercises = listOf(lift("shrug"))).offBy())
-        assertEquals("只有有氧的不管", 0, PlanDay(weekday = 1, exercises = listOf(lift("cardio-walk"))).offBy())
-        assertEquals("空的一天不管", 0, PlanDay(weekday = 1).offBy())
-    }
-
     @Test fun 默认热身跟着练什么走() {
         fun ids(vararg moves: String) = Catalog.warmUpFor(PlanDay("x", 2, exercises = moves.map { Catalog.find(it)!! })).map { it.id }
-        assertEquals("练腿的滚大腿、活动髋和腿", listOf("foam-roll-quads", "march", "greatest-stretch", "hip-hinge", "air-squat", "warm-light"), ids("goblet-squat", "leg-curl"))
-        assertEquals(listOf("foam-roll-back", "march", "cat-cow", "arm-circle", "wall-angel", "warm-light"), ids("db-bench-press", "goblet-squat"))
+        assertEquals("练腿的滚大腿、上下踏板、松小腿、抱球蹲", listOf("foam-roll-quads", "step-basic", "slant-calf", "ball-squat", "warm-light"), ids("goblet-squat", "leg-curl"))
+        assertEquals("练上身的滚背、打沙袋、绕肩、撑几下", listOf("foam-roll-back", "bag-punch", "stick-pass", "handle-push-up", "warm-light"), ids("db-bench-press", "goblet-squat"))
     }
 
     @Test fun 刚新开又什么都没填的一天认得出来() {

@@ -6,6 +6,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.gymlog.data.*
 import java.time.LocalDate
@@ -146,15 +146,8 @@ fun EditDayPage(store: Store, today: LocalDate, weekday: Int, nav: Nav) = SubPag
 @Composable
 private fun TimeBar(day: PlanDay) {
     val colors = MiuixTheme.colorScheme
-    val off = day.offText()
-    val ink = if (off != null) colors.onTertiaryContainer else colors.onSurface
-    Row(
-        Modifier.padding(horizontal = Margin).fillMaxWidth().background(if (off != null) colors.tertiaryContainer else colors.surfaceContainer, RoundedCornerShape(18.dp))
-            .padding(horizontal = Inset, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(if (day.exercises.isEmpty()) "还没有动作" else "约 ${day.estimatedMinutes()} 分钟", style = Type.heading, color = ink)
-        off?.let { Text(it, Modifier.weight(1f), style = Type.body, color = ink, textAlign = TextAlign.End) }
+    Box(Modifier.padding(horizontal = Margin).fillMaxWidth().background(colors.surfaceContainer, RoundedCornerShape(18.dp)).padding(horizontal = Inset, vertical = 12.dp)) {
+        Text(if (day.exercises.isEmpty()) "还没有动作" else "约 ${day.estimatedMinutes()} 分钟", style = Type.heading, color = colors.onSurface)
     }
 }
 

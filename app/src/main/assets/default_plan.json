@@ -13,11 +13,10 @@
       "id": "tue", "weekday": 2, "title": "胸 + 背 + 肩",
       "warmUp": [
         { "id": "foam-roll-back", "name": "泡沫轴滚上背", "amount": "1 分钟，慢慢来回滚" },
-        { "id": "march", "name": "原地热身操", "amount": "3 分钟，跟着动画原地踏步，由慢到快" },
-        { "id": "cat-cow", "name": "猫牛式", "amount": "8 次，慢慢做" },
-        { "id": "arm-circle", "name": "手臂绕环", "amount": "往前、往后各 10 次" },
-        { "id": "wall-angel", "name": "靠墙天使", "amount": "8 次" },
-        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "用一半重量做 2 组，每组 8 次" }
+        { "id": "bag-punch", "name": "轻打沙袋", "amount": "2 分钟，只用三四成力" },
+        { "id": "stick-pass", "name": "木棍绕肩", "amount": "8 次，慢慢绕" },
+        { "id": "handle-push-up", "name": "握把俯卧撑", "amount": "8 个，觉得吃力就跪着做" },
+        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "一半重量 8 次，再七成重量 5 次" }
       ],
       "exercises": [
         { "id": "db-bench-press", "name": "哑铃卧推", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "perHand", "weight": [10, 12], "increment": 2, "restSeconds": 120, "priority": true },
@@ -32,11 +31,10 @@
       "id": "wed", "weekday": 3, "title": "腿 + 臀",
       "warmUp": [
         { "id": "foam-roll-quads", "name": "泡沫轴滚大腿前侧", "amount": "1 分钟，慢慢来回滚" },
-        { "id": "march", "name": "原地热身操", "amount": "3 分钟，跟着动画原地踏步，由慢到快" },
-        { "id": "greatest-stretch", "name": "最伟大拉伸", "amount": "每侧 3 次" },
-        { "id": "glute-bridge", "name": "臀桥", "amount": "12 次" },
-        { "id": "air-squat", "name": "自重深蹲", "amount": "10 次" },
-        { "id": "warm-light", "name": "杠铃深蹲，轻的", "amount": "空杠 20 kg 做 8 次，再 30 kg 做 5 次" }
+        { "id": "step-basic", "name": "上下踏板", "amount": "2 分钟，每半分钟换一条腿先上" },
+        { "id": "slant-calf", "name": "斜板拉小腿", "amount": "30 秒，做 2 次" },
+        { "id": "ball-squat", "name": "抱球深蹲", "amount": "10 次，蹲到底停一下" },
+        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "一半重量 8 次，再七成重量 5 次" }
       ],
       "exercises": [
         { "id": "barbell-squat", "name": "杠铃深蹲", "type": "strength", "sets": 3, "reps": [6, 10], "weightType": "total", "weight": [40, 50], "increment": 5, "restSeconds": 150, "priority": true, "note": "重量算上 20 kg 的杠。先用空杠蹲到底，把两侧保险杠调到比杠略低；没有保险杠，就换成高脚杯深蹲。" },
@@ -50,11 +48,10 @@
       "id": "thu", "weekday": 4, "title": "背 + 胸 + 手臂",
       "warmUp": [
         { "id": "foam-roll-back", "name": "泡沫轴滚上背", "amount": "1 分钟，慢慢来回滚" },
-        { "id": "march", "name": "原地热身操", "amount": "3 分钟，跟着动画原地踏步，由慢到快" },
-        { "id": "cat-cow", "name": "猫牛式", "amount": "8 次，慢慢做" },
-        { "id": "arm-circle", "name": "手臂绕环", "amount": "往前、往后各 10 次" },
-        { "id": "wall-angel", "name": "靠墙天使", "amount": "8 次" },
-        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "用一半重量做 2 组，每组 8 次" }
+        { "id": "bag-punch", "name": "轻打沙袋", "amount": "2 分钟，只用三四成力" },
+        { "id": "stick-pass", "name": "木棍绕肩", "amount": "8 次，慢慢绕" },
+        { "id": "handle-push-up", "name": "握把俯卧撑", "amount": "8 个，觉得吃力就跪着做" },
+        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "一半重量 8 次，再七成重量 5 次" }
       ],
       "exercises": [
         { "id": "lat-pulldown", "name": "高位下拉", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "total", "weight": [40, 40], "increment": 5, "restSeconds": 90, "priority": true },
@@ -69,11 +66,11 @@
       "id": "fri", "weekday": 5, "title": "腿 + 腹",
       "warmUp": [
         { "id": "foam-roll-hams", "name": "泡沫轴滚大腿后侧", "amount": "1 分钟，慢慢来回滚" },
-        { "id": "march", "name": "原地热身操", "amount": "3 分钟，跟着动画原地踏步，由慢到快" },
-        { "id": "greatest-stretch", "name": "最伟大拉伸", "amount": "每侧 3 次" },
-        { "id": "hip-hinge", "name": "髋铰链练习", "amount": "10 次，不拿重量" },
-        { "id": "air-squat", "name": "自重深蹲", "amount": "10 次" },
-        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "用一半重量做 2 组，每组 8 次" }
+        { "id": "step-basic", "name": "上下踏板", "amount": "2 分钟，每半分钟换一条腿先上" },
+        { "id": "slant-calf", "name": "斜板拉小腿", "amount": "30 秒，做 2 次" },
+        { "id": "ball-squat", "name": "抱球深蹲", "amount": "10 次，蹲到底停一下" },
+        { "id": "stick-hinge", "name": "木棍贴背屈髋", "amount": "8 次，屁股慢慢往后推" },
+        { "id": "warm-light", "name": "今天第一个动作，轻的", "amount": "一半重量 8 次，再七成重量 5 次" }
       ],
       "exercises": [
         { "id": "goblet-squat", "name": "高脚杯深蹲", "type": "strength", "sets": 3, "reps": [10, 15], "weightType": "total", "weight": [20, 24], "increment": 2, "restSeconds": 120, "priority": true, "note": "比周三的杠铃深蹲轻，次数多一点。太轻就换更重的哑铃。" },

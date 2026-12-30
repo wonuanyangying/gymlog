@@ -20,13 +20,14 @@ fun AppData.aiPrompt(request: String, today: LocalDate): String = buildString {
     appendLine("- 新手，累计练了 ${totalDays()} 天。今天是 $today。")
     val body = listOfNotNull(heightCm?.let { "身高 ${formatNumber(it)} cm" }, weights.lastOrNull()?.let { "体重 ${formatNumber(it.kg)} kg" })
     if (body.isNotEmpty()) appendLine("- ${body.joinToString("，")}。")
-    appendLine("- 每次训练 $SESSION_MINUTES 分钟左右，最多 $MAX_MINUTES 分钟，含热身、有氧、休息和换器械。我做一组连休息和换器械平均要 4 分钟，一天大约排 13 组力量、10 分钟有氧，不要超时。")
+    appendLine("- 每次练一个多小时，时间不卡死，别为了时间劝我删动作，排多了我自己会删。我做一组连休息和换器械平均要 4 分钟，按这个估一下，告诉我改完以后每天大约要多久。")
+    appendLine("- 每个练腿的日子，高脚杯深蹲和杠铃深蹲只做一个，我当天挑，计划里一天排一个就够。换着做时，没做的那个不算漏练。")
     fun names(days: List<PlanDay>) = days.joinToString("、") { WEEKDAY_NAMES[it.weekday] }
     val (maybe, must) = plan.days.partition { it.optional }
     val training = listOfNotNull(must.ifEmpty { null }?.let { "练${names(it)}" }, maybe.ifEmpty { null }?.let { "${names(it)}可练可不练" })
     if (training.isNotEmpty()) appendLine("- 现在${training.joinToString("，")}，其余休息。")
     appendLine("- 健身房有跑步机，没有腿举机，别排腿举。椭圆机、划船机、动感单车、爬楼机不确定有没有，也先别排。")
-    appendLine("- 我不去户外，有氧用“跑步机爬坡走”，坡度写在 incline 里，速度写在 speed 里。热身先用泡沫轴滚当天要练的地方 1 分钟，再做徒手动作，不上跑步机。")
+    appendLine("- 我不去户外，有氧用“跑步机爬坡走”，坡度写在 incline 里，速度写在 speed 里。热身先用泡沫轴滚当天要练的地方 1 分钟，再用健身房现成的东西：立式沙袋、有氧踏板、拉小腿的斜板、长木棍、俯卧撑板、软药球。每一步都要和当天头两个动作有关，不上跑步机。")
     val recent = recentSessions(today)
     if (recent.isNotEmpty()) {
         appendLine()
@@ -92,7 +93,7 @@ private fun AppData.recentSessions(today: LocalDate): List<String> {
 
 private val FORMAT_GUIDE = """
 【输出要求】
-先分析现在的计划合不合理：每天练不练得完，每个部位一周练几次、几组，重量合不合适、加得快不快，恢复够不够，有没有总是没做的动作。没问题的就说没问题，不要为了改而改。
+先分析现在的计划合不合理：每个部位一周练几次、几组，重量合不合适、加得快不快，恢复够不够，有没有总是没做的动作。没问题的就说没问题，不要为了改而改。
 再说明改了什么、为什么。最后输出一个完整的 JSON 代码块，包含所有训练日，不要省略。我要是写明了只分析、先不改，就不用输出 JSON。格式和上面“现在的计划”一样，字段说明：
 - title：这天练哪里，用部位写，例如“胸 + 肩”“腿 + 臀”。不要写“上肢 A”“推日”这种看不出练哪里的。
 - weekday：0 是周日，1 是周一，一直到 6 是周六。一天只能出现一次。

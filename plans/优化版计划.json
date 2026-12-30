@@ -31,29 +31,24 @@
      "amount": "1 分钟，慢慢来回滚"
     },
     {
-     "id": "march",
-     "name": "原地热身操",
-     "amount": "3 分钟，跟着动画原地踏步，由慢到快"
+     "id": "bag-punch",
+     "name": "轻打沙袋",
+     "amount": "2 分钟，只用三四成力"
     },
     {
-     "id": "cat-cow",
-     "name": "猫牛式",
-     "amount": "8 次，慢慢做"
+     "id": "stick-pass",
+     "name": "木棍绕肩",
+     "amount": "8 次，慢慢绕"
     },
     {
-     "id": "arm-circle",
-     "name": "手臂绕环",
-     "amount": "往前、往后各 10 次"
-    },
-    {
-     "id": "wall-angel",
-     "name": "靠墙天使",
-     "amount": "8 次"
+     "id": "handle-push-up",
+     "name": "握把俯卧撑",
+     "amount": "8 个，觉得吃力就跪着做"
     },
     {
      "id": "warm-light",
      "name": "今天第一个动作，轻的",
-     "amount": "用一半重量做 2 组，每组 8 次"
+     "amount": "一半重量 8 次，再七成重量 5 次"
     }
    ],
    "exercises": [
@@ -188,29 +183,24 @@
      "amount": "1 分钟，慢慢来回滚"
     },
     {
-     "id": "march",
-     "name": "原地热身操",
-     "amount": "3 分钟，跟着动画原地踏步，由慢到快"
+     "id": "step-basic",
+     "name": "上下踏板",
+     "amount": "2 分钟，每半分钟换一条腿先上"
     },
     {
-     "id": "greatest-stretch",
-     "name": "最伟大拉伸",
-     "amount": "每侧 3 次"
+     "id": "slant-calf",
+     "name": "斜板拉小腿",
+     "amount": "30 秒，做 2 次"
     },
     {
-     "id": "glute-bridge",
-     "name": "臀桥",
-     "amount": "12 次"
-    },
-    {
-     "id": "air-squat",
-     "name": "自重深蹲",
-     "amount": "10 次"
+     "id": "ball-squat",
+     "name": "抱球深蹲",
+     "amount": "10 次，蹲到底停一下"
     },
     {
      "id": "warm-light",
-     "name": "杠铃深蹲，轻的",
-     "amount": "空杠 20 kg 做 8 次，再 30 kg 做 5 次"
+     "name": "今天第一个动作，轻的",
+     "amount": "一半重量 8 次，再七成重量 5 次"
     }
    ],
    "exercises": [
@@ -316,29 +306,24 @@
      "amount": "1 分钟，慢慢来回滚"
     },
     {
-     "id": "march",
-     "name": "原地热身操",
-     "amount": "3 分钟，跟着动画原地踏步，由慢到快"
+     "id": "bag-punch",
+     "name": "轻打沙袋",
+     "amount": "2 分钟，只用三四成力"
     },
     {
-     "id": "cat-cow",
-     "name": "猫牛式",
-     "amount": "8 次，慢慢做"
+     "id": "stick-pass",
+     "name": "木棍绕肩",
+     "amount": "8 次，慢慢绕"
     },
     {
-     "id": "arm-circle",
-     "name": "手臂绕环",
-     "amount": "往前、往后各 10 次"
-    },
-    {
-     "id": "wall-angel",
-     "name": "靠墙天使",
-     "amount": "8 次"
+     "id": "handle-push-up",
+     "name": "握把俯卧撑",
+     "amount": "8 个，觉得吃力就跪着做"
     },
     {
      "id": "warm-light",
      "name": "今天第一个动作，轻的",
-     "amount": "用一半重量做 2 组，每组 8 次"
+     "amount": "一半重量 8 次，再七成重量 5 次"
     }
    ],
    "exercises": [
@@ -472,29 +457,29 @@
      "amount": "1 分钟，慢慢来回滚"
     },
     {
-     "id": "march",
-     "name": "原地热身操",
-     "amount": "3 分钟，跟着动画原地踏步，由慢到快"
+     "id": "step-basic",
+     "name": "上下踏板",
+     "amount": "2 分钟，每半分钟换一条腿先上"
     },
     {
-     "id": "greatest-stretch",
-     "name": "最伟大拉伸",
-     "amount": "每侧 3 次"
+     "id": "slant-calf",
+     "name": "斜板拉小腿",
+     "amount": "30 秒，做 2 次"
     },
     {
-     "id": "hip-hinge",
-     "name": "髋铰链练习",
-     "amount": "10 次，不拿重量"
+     "id": "ball-squat",
+     "name": "抱球深蹲",
+     "amount": "10 次，蹲到底停一下"
     },
     {
-     "id": "air-squat",
-     "name": "自重深蹲",
-     "amount": "10 次"
+     "id": "stick-hinge",
+     "name": "木棍贴背屈髋",
+     "amount": "8 次，屁股慢慢往后推"
     },
     {
      "id": "warm-light",
      "name": "今天第一个动作，轻的",
-     "amount": "用一半重量做 2 组，每组 8 次"
+     "amount": "一半重量 8 次，再七成重量 5 次"
     }
    ],
    "exercises": [

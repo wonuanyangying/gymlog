@@ -1492,6 +1492,21 @@ class MarkdownTest {
             "快走 20 分钟" to "cardio-tue 20 分钟", "有氧：户外慢跑15min" to "cardio-jog 15 分钟", "户外快走10-15分钟" to "cardio-tue 15 分钟", "20分钟快走" to "cardio-tue 20 分钟", "骑车 30分钟，心率120-140" to "cardio-bike 30 分钟",
             "**有氧（20分钟）**：快走或慢跑" to "cardio-tue 20 分钟", "跑步机坡度走 30 min（坡度 8–10，速度 5）" to "treadmill-incline 30 分钟", "跑步机慢跑 20 分钟" to "cardio-tue 20 分钟", "跑步机 20 分钟" to "cardio-tue 20 分钟", "练完后快走 10 分钟" to "cardio-tue 10 分钟", "HIIT 15 分钟" to "cardio-tue 15 分钟", "半小时慢跑" to "cardio-tue 30 分钟",
         ).forEach { (line, want) -> assertEquals(line, want, one(line)) }
+        // 沙袋、踏板只在热身目录里，练完了再做、写了多少分钟，就是走时间的，不是“3 组，每组 600 秒”
+        fun after(vararg lines: String) = read("周二\n哑铃卧推 3×10\n" + lines.joinToString("\n")).plan.days.single().exercises.drop(1).map { "${it.name} ${if (it.isCardio) "${it.minutes}分钟" else "${it.sets}×${it.reps}"}" }
+        mapOf("拳击沙袋 10 分钟" to "拳击沙袋 10分钟", "打沙袋 10 分钟" to "轻打沙袋 10分钟", "有氧：踏板上下 15 分钟" to "上下踏板 15分钟", "有氧\n- 打沙袋 3 分钟" to "轻打沙袋 3分钟", "打沙袋 3 组，每组 2 分钟" to "轻打沙袋 3×[120]")
+            .forEach { (lines, want) -> assertEquals(lines, listOf(want), after(lines)) }
+        for ((name, want) in listOf("打沙袋" to "轻打沙袋", "快走" to "快走")) assertEquals("表格里组数写 1，还是有氧", listOf("$want 10分钟"), after("| 动作 | 组数 | 次数/时间 |\n|---|---|---|\n| $name | 1 | 10 分钟 |"))
+        assertEquals("写在“有氧”下面、没写多久，说没读懂", listOf("打沙袋"), read("周二\n- 哑铃卧推 3×10\n有氧\n- 打沙袋").skipped)
+        assertEquals("一天两样，也要导得进来", listOf("轻打沙袋 10分钟", "上下踏板 10分钟"), after("打沙袋 10 分钟", "上下踏板 10 分钟"))
+        assertEquals("一两分钟的照旧", listOf("猫牛式 3×[60]", "胸椎旋转 3×[60]"), after("猫牛式 1 分钟", "胸椎旋转 1 分钟"))
+        val had = AppData(plan = read("周二\n哑铃卧推 3×10\n打沙袋 10 分钟\n上下踏板 10 分钟").plan)
+        assertEquals("换着顺序再导一次，新编的 id 不能和沿用的撞上", 4, read("周二\n哑铃卧推 3×10\n上下踏板 10 分钟\n快走 10 分钟\n打沙袋 10 分钟", had).plan.days.single().exercises.map { it.id }.toSet().size)
+        // 排在最前面、没写“热身”两个字的，长短都是热身，后面几步也跟着是
+        assertEquals(listOf("上下踏板 6 分钟", "猫牛式 8 次", "手臂绕环 10 次"), read("周二\n- 上下踏板 6 分钟、猫牛式 8 次、手臂绕环 10 次\n- 哑铃卧推 3×10").plan.days.single().warmUp.map { "${it.name} ${it.amount}" })
+        assertEquals(listOf("猫牛式", "轻打沙袋", "手臂绕环"), read("周二\n猫牛式 8 次\n打沙袋 10 分钟\n手臂绕环 10 次\n哑铃卧推 3×10").plan.days.single().warmUp.map { it.name })
+        assertEquals("这天只有它，和以前一样是有氧", "拳击沙袋 20", read("周一\n拳击沙袋 20 分钟\n周二\n哑铃卧推 3×10").plan.dayOn(1)!!.exercises.single().let { "${it.name} ${it.minutes}" })
+        assertEquals("读不成一天的要说出来，不能悄悄没了", listOf("周一"), read("周一\n打沙袋 20 分钟\n周二\n哑铃卧推 3×10").skipped)
         mapOf("跳绳 5组×1分钟" to 5, "跳绳 10分钟" to 10, "跳绳 6组×30秒" to 3, "跳绳 3组×200次" to 6, "动感单车 20分钟" to 20, "划船机 2组×5分钟" to 10).forEach { (line, minutes) ->
             assertEquals("分组做的合成总时长：$line", minutes, read("周二\n$line").plan.days.single().exercises.single().minutes)
         }

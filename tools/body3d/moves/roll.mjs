@@ -7,11 +7,11 @@ import { box, cyl, mat } from '../gear.mjs'
 // ---------- 泡沫轴 ----------
 // 直径 14.4 厘米、长 44 厘米，横着放在垫子上。AXLE 轴心多高，PRESS 肉压进去多少
 const R = .72, HALF = 2.2, AXLE = .024 + R, PRESS = .08
-/** 黑芯，外面一圈蓝色凸块；两头是蓝底上一道白杠，看得出在转（深色模式里黑芯会变成浅灰，白杠直接画在芯上看不清）。z 是轴心的前后位置，a 是往 +z 滚了多少度。 */
+/** 黑芯，外面一圈粉色凸块；两头是粉底上一道白杠，看得出在转（深色模式里黑芯会变成浅灰，白杠直接画在芯上看不清）。z 是轴心的前后位置，a 是往 +z 滚了多少度。 */
 function foam(z, a) {
   const at = (x, d, r) => [x, AXLE + r * cos(d), z + r * sin(d)], up = d => [0, cos(d), sin(d)]
-  return [cyl([.03 - HALF, AXLE, z], [HALF - .03, AXLE, z], R - .07, 0, .05), ...both(s => [cyl(at(s * (HALF - .05), 0, 0), at(s * (HALF - .012), 0, 0), .54, 8, .01), box(at(s * (HALF - .03), 0, 0), [.03, .48, .13], 3, X, up(a), .03)]),
-    ...Array.from({ length: 10 }, (_, i) => a + i * 36).flatMap(d => [-1, 0, 1].map(k => box(at(k * HALF * .667, d, R - .11), [HALF * .333 - .05, .1, .19], 8, X, up(d), .05)))]
+  return [cyl([.03 - HALF, AXLE, z], [HALF - .03, AXLE, z], R - .07, 0, .05), ...both(s => [cyl(at(s * (HALF - .05), 0, 0), at(s * (HALF - .012), 0, 0), .54, 9, .01), box(at(s * (HALF - .03), 0, 0), [.03, .48, .13], 3, X, up(a), .03)]),
+    ...Array.from({ length: 10 }, (_, i) => a + i * 36).flatMap(d => [-1, 0, 1].map(k => box(at(k * HALF * .667, d, R - .11), [HALF * .333 - .05, .1, .19], 9, X, up(d), .05)))]
 }
 
 // ---------- 贴着轴滚 ----------

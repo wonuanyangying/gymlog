@@ -104,7 +104,11 @@ fun DayList(
     val live = rest != null
     val word = if (live) "今天" else "这天"
     // day 是计划里的原样，存数据时用；shown 加上了临时改动，显示时用
-    val day = if (live) data.dayFor(date) else data.pastDayFor(date)
+    // 以前那天的热身照刚打开时的列：里面有些是按勾列出来的，跟着勾变的话，点掉一个那一行就没了，点不回来
+    val day = if (live) data.dayFor(date) else data.pastDayFor(date)?.let { past ->
+        val steps = rememberSaveable(date.toString(), past.id) { ArrayList(past.warmUp.map { it.id }) }
+        past.copy(warmUp = steps.map { data.warmUpMove(it, past) })
+    }
     val shown = day?.let { data.effectiveDay(date, it) }
     val session = day?.let { data.sessionFor(date, it) }
     val items = session?.items.orEmpty()
@@ -442,6 +446,6 @@ private fun WarmUpBlock(
             }
         }
         Line()
-        if (!allDone) Link("热身都做完了") { onChange(moves.map { it.id }.toSet()) }
+        if (!allDone) Link("热身都做完了") { onChange(done + moves.map { it.id }) }
     }
 }

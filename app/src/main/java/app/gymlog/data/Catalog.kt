@@ -206,6 +206,9 @@ object Catalog {
         lift("calf-stretch", "小腿拉伸", "拉伸", "徒手", 2, 20, 30, 15, Exercise.BODYWEIGHT, null, null, perSide = true, hold = true),
     )
 
+    /** 热身里要用到器械的，名字里都有这些字。 */
+    private val WARM_UP_KIT = listOf("泡沫轴", "沙袋", "木棍", "握把", "踏板", "斜板", "抱球")
+
     /** 可以选进热身的动作。 */
     val warmUps: List<WarmUpMove> = listOf(
         WarmUpMove("march", "原地热身操", "3 分钟，跟着动画原地踏步，由慢到快"),
@@ -230,17 +233,24 @@ object Catalog {
         WarmUpMove("foam-roll-quads", "泡沫轴滚大腿前侧", "1 分钟，慢慢来回滚"),
         WarmUpMove("foam-roll-hams", "泡沫轴滚大腿后侧", "1 分钟，慢慢来回滚"),
         WarmUpMove("foam-roll-calves", "泡沫轴滚小腿", "1 分钟，慢慢来回滚"),
-        WarmUpMove("warm-light", "今天第一个动作，轻的", "用一半重量做 2 组，每组 8 次"),
+        WarmUpMove("bag-punch", "轻打沙袋", "2 分钟，只用三四成力"),
+        WarmUpMove("stick-pass", "木棍绕肩", "8 次，慢慢绕"),
+        WarmUpMove("handle-push-up", "握把俯卧撑", "8 个，觉得吃力就跪着做"),
+        WarmUpMove("step-basic", "上下踏板", "2 分钟，每半分钟换一条腿先上"),
+        WarmUpMove("slant-calf", "斜板拉小腿", "30 秒，做 2 次"),
+        WarmUpMove("ball-squat", "抱球深蹲", "10 次，蹲到底停一下"),
+        WarmUpMove("stick-hinge", "木棍贴背屈髋", "8 次，屁股慢慢往后推"),
+        WarmUpMove("warm-light", "今天第一个动作，轻的", "一半重量 8 次，再七成重量 5 次"),
     )
 
-    /** 动作库里能看的：上面所有动作，再加上只在热身里用的。 */
-    /** 默认热身：先滚泡沫轴；练腿那天活动髋和腿，其余活动肩背；最后都拿轻重量试一试第一个动作。和内置计划一致。 */
+    /** 默认热身：先滚泡沫轴，再用健身房现成的器械，每一步都和当天头两个动作有关；最后拿轻重量试一试第一个动作。和内置计划一致。 */
     fun warmUpFor(day: PlanDay?): List<WarmUpMove> {
         val legs = day?.parts()?.firstOrNull() == "腿和臀"
-        return (if (legs) listOf("foam-roll-quads", "march", "greatest-stretch", "hip-hinge", "air-squat") else listOf("foam-roll-back", "march", "cat-cow", "arm-circle", "wall-angel")).plus("warm-light").map { id -> warmUps.first { it.id == id } }
+        return (if (legs) listOf("foam-roll-quads", "step-basic", "slant-calf", "ball-squat") else listOf("foam-roll-back", "bag-punch", "stick-pass", "handle-push-up")).plus("warm-light").map { id -> warmUps.first { it.id == id } }
     }
 
-    val library: List<Entry> = all + warmUps.filter { w -> w.id != "warm-light" && all.none { it.exercise.id == w.id } }.map { Entry("热身", if ("弹力带" in it.name) "弹力带" else if ("泡沫轴" in it.name) "其他" else "徒手", Exercise(id = it.id, name = it.name)) }
+    /** 动作库里能看的：上面所有动作，再加上只在热身里用的。 */
+    val library: List<Entry> = all + warmUps.filter { w -> w.id != "warm-light" && all.none { it.exercise.id == w.id } }.map { Entry("热身", if ("弹力带" in it.name) "弹力带" else if (WARM_UP_KIT.any { kit -> kit in it.name }) "其他" else "徒手", Exercise(id = it.id, name = it.name)) }
 
     private val byId = all.associateBy { it.exercise.id }
     private val byName = all.associateBy { it.exercise.name }
