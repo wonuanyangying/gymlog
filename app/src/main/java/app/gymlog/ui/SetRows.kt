@@ -16,6 +16,8 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,10 +65,13 @@ internal fun BlockHeader(
     trailing()
 }
 
+/** 有氧能做的事。[start] 开始倒数，只有今天才有；[end] 是正在倒数时点了圈；[always] 把现在填的写进计划，写完给一句话说改成了什么；不用写时（补以前的、计划里没有它、已经一样了）是空的。 */
+class CardioActions(val start: (() -> Unit)?, val end: () -> Unit, val always: Pair<String, () -> String>?)
+
 /** 一个动作里能做的事。word 是“今天”或“这天”；换掉和去掉只对计划里还有的动作有意义。 */
 class MoveActions(
     val word: String, val onDetail: () -> Unit, val onNew: (Boolean) -> Unit, val onSwap: () -> Unit, val onRemove: () -> Unit,
-    val edit: ((ExerciseLog) -> ExerciseLog) -> Unit,
+    val cardio: CardioActions, val edit: ((ExerciseLog) -> ExerciseLog) -> Unit,
 ) {
     /** 做过几组的不能再换掉、去掉：记录还得留着，只会变成两份。 */
     fun changes(log: ExerciseLog): List<Pair<String, () -> Unit>> = when {
@@ -81,7 +87,7 @@ class MoveActions(
 fun ExerciseBlock(log: ExerciseLog, exercise: Exercise?, data: AppData, date: LocalDate, expanded: Boolean, onExpand: () -> Unit, actions: MoveActions) =
     Block(padding = PaddingValues(0.dp)) {
         if (log.isCardio) {
-            CardioRow(log, exercise, actions)
+            CardioBlock(log, exercise, data, date, actions)
             return@Block
         }
         val subtitle = when {
@@ -97,24 +103,74 @@ fun ExerciseBlock(log: ExerciseLog, exercise: Exercise?, data: AppData, date: Lo
         if (expanded) OpenSets(log, exercise, data, date, actions)
     }
 
+/** 有氧：点数字改时间、坡度和速度。今天的在这里开始倒数，倒数本身在最下面，翻到哪都看得到。 */
 @Composable
-private fun CardioRow(log: ExerciseLog, exercise: Exercise?, actions: MoveActions) =
-    Row(Modifier.fillMaxWidth().padding(start = Inset, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        var menu by remember { mutableStateOf(false) }
-        demoOf(log.exerciseId, log.name)?.let { MoveThumb(it, log.name, actions.onDetail) }
-        Column(Modifier.weight(1f).padding(start = if (demoOf(log.exerciseId, log.name) != null) 12.dp else 0.dp).padding(vertical = 10.dp)) {
-            Text(log.name, style = Type.heading, color = if (log.isDone) MiuixTheme.colorScheme.onSurfaceVariantSummary else MiuixTheme.colorScheme.onSurface)
-            Hint("${log.minutes ?: 10} 分钟" + (exercise?.note?.let { "，$it" } ?: ""))
+private fun CardioBlock(log: ExerciseLog, exercise: Exercise?, data: AppData, date: LocalDate, actions: MoveActions) {
+    val colors = MiuixTheme.colorScheme
+    var menu by remember { mutableStateOf(false) }
+    var editing by rememberSaveable(log.exerciseId) { mutableStateOf(false) }
+    val running = data.cardio?.takeIf { it.date == date.toString() }
+    val mine = running?.takeIf { it.exerciseId == log.exerciseId }
+    val bring = remember { BringIntoViewRequester() }
+    val demo = demoOf(log.exerciseId, log.name)
+    Row(Modifier.fillMaxWidth().heightIn(min = 82.dp).padding(start = Inset, end = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        demo?.let { MoveThumb(it, log.name, actions.onDetail) }
+        Column(
+            Modifier.weight(1f).padding(start = if (demo != null) 12.dp else 0.dp).clip(FieldShape)
+                .clickable(onClickLabel = "修改") { editing = !editing }.padding(vertical = 10.dp),
+        ) {
+            Text(log.name, style = Type.heading, color = if (log.isDone) colors.onSurfaceVariantSummary else colors.onSurface)
+            // 做完了写做了多少；没做的时候数字就在下面，这里只写怎么走
+            if (log.isDone) Hint(log.summary().unbroken()) else exercise?.note?.let { Hint(it.wholeUnits()) }
         }
-        if (exercise != null && !log.isDone) Box {
+        if (exercise != null && !log.isDone && mine == null) Box {
             IconButton({ menu = true }, minWidth = 48.dp, minHeight = 48.dp) {
-                Icon(Icons.Filled.MoreVert, "${log.name} 更多", tint = MiuixTheme.colorScheme.onSurfaceVariantActions)
+                Icon(Icons.Filled.MoreVert, "${log.name} 更多", tint = colors.onSurfaceVariantActions)
             }
             val changes = actions.changes(log)
             Menu(menu, changes.map { it.first }, -1, { menu = false }) { changes[it].second() }
         }
-        DoneMark(log.isDone, log.name, null, next = false, MiuixTheme.colorScheme.secondaryContainer) { actions.edit { it.toggle(0) } }
+        DoneMark(log.isDone, log.name, null, next = false, colors.secondaryContainer) { if (mine != null && !log.isDone) actions.cardio.end() else actions.edit { it.toggle(0) } }
     }
+    if (log.isDone && !editing) return
+    Column(Modifier.bringIntoViewRequester(bring).padding(start = Inset, end = Inset, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(FieldShape).background(if (mine != null) colors.tertiaryContainer else colors.secondaryContainer)
+                .clickable(onClickLabel = "修改") { editing = !editing }.semantics(mergeDescendants = true) { contentDescription = "改${log.name}" }.padding(start = 14.dp, end = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Fact("时间", "${mine?.let { it.seconds / 60 } ?: log.minutes ?: 10}", "分钟", Modifier.weight(1f), null)
+            log.incline?.let { Fact("坡度", formatNumber(it), "%", Modifier.weight(1f), null) }
+            log.speed?.let { Fact("速度", formatNumber(it), "km/h", Modifier.weight(1.1f), null) }
+            Icon(if (editing) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null, Modifier.size(24.dp), tint = colors.onSurfaceVariantSummary)
+        }
+        if (editing) {
+            // 卡片靠下时点开，要滚上来才看得到速度和下面的按钮
+            LaunchedEffect(Unit) { bring.bringIntoView() }
+            CardioEditor(log, exercise, data, date, counting = mine != null, actions) { editing = false }
+        }
+        if (mine != null) Hint("倒计时在最下面。")
+        else if (!log.isDone && running == null) actions.cardio.start?.let { start -> SecondaryButton("开始 ${log.minutes ?: 10} 分钟倒计时", Modifier.fillMaxWidth()) { editing = false; start() } }
+    }
+}
+
+/** 原地展开，改了立刻生效，不用另外保存。[counting] 是正在倒数：倒计时照开始时的时间走，记的也是真走了多久，这时改时间没用，要加就点最下面的“+1 分”。 */
+@Composable
+private fun CardioEditor(log: ExerciseLog, exercise: Exercise?, data: AppData, date: LocalDate, counting: Boolean, actions: MoveActions, onClose: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    val context = LocalContext.current
+    val last = remember(data.sessions, date) { data.history(log.exerciseId, before = date).firstOrNull() }
+    last?.let { (day, was) -> Hint("上次（${day.asMonthDay()}）${was.summary()}".unbroken()) }
+    if (!counting) SavedNumber("时间", "分钟", (log.minutes ?: 10).toDouble(), 5.0, 1..300) { v -> actions.edit { it.copy(minutes = v.toInt()) } }
+    // 旧版记下的没有这两样，空着，想起来了可以填
+    if (onTreadmill(log.name)) {
+        SavedNumber("坡度", "%", log.incline, 1.0, INCLINES, decimal = true, exercise?.startIncline ?: 5.0, onClear = { actions.edit { it.copy(incline = null) } }) { v -> actions.edit { it.copy(incline = v) } }
+        SavedNumber("速度", "km/h", log.speed, 0.5, SPEEDS, decimal = true, exercise?.startSpeed ?: 5.0, onClear = { actions.edit { it.copy(speed = null) } }) { v -> actions.edit { it.copy(speed = v) } }
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { actions.cardio.always?.let { (label, save) -> Link(label) { context.toast(save()) } } }
+        SecondaryButton("改好了", onClick = onClose)
+    }
+}
 
 @Composable
 private fun OpenSets(log: ExerciseLog, exercise: Exercise?, data: AppData, date: LocalDate, actions: MoveActions) =

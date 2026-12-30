@@ -26,7 +26,7 @@ fun AppData.aiPrompt(request: String, today: LocalDate): String = buildString {
     val training = listOfNotNull(must.ifEmpty { null }?.let { "练${names(it)}" }, maybe.ifEmpty { null }?.let { "${names(it)}可练可不练" })
     if (training.isNotEmpty()) appendLine("- 现在${training.joinToString("，")}，其余休息。")
     appendLine("- 健身房有跑步机，没有腿举机，别排腿举。椭圆机、划船机、动感单车、爬楼机不确定有没有，也先别排。")
-    appendLine("- 我不去户外，有氧用“跑步机爬坡走”，坡度和速度写在 note 里。热身先用泡沫轴滚当天要练的地方 1 分钟，再做徒手动作，不上跑步机。")
+    appendLine("- 我不去户外，有氧用“跑步机爬坡走”，坡度写在 incline 里，速度写在 speed 里。热身先用泡沫轴滚当天要练的地方 1 分钟，再做徒手动作，不上跑步机。")
     val recent = recentSessions(today)
     if (recent.isNotEmpty()) {
         appendLine()
@@ -98,7 +98,7 @@ private val FORMAT_GUIDE = """
 - weekday：0 是周日，1 是周一，一直到 6 是周六。一天只能出现一次。
 - 每个动作都写 id 和 name。优先从最后的【动作目录】里选，只有这些动作 app 里有 3D 示范。name 要和目录一字不差，不要加括号备注，想提醒我的话写在 note 里。
 - 已有的动作保持原来的 id 和 name，这样我的历史记录能接上。新动作用新的英文 id。
-- type：strength（力量）或 cardio（有氧）。有氧只写 minutes，跑步机再用 note 写坡度和速度。
+- type：strength（力量）或 cardio（有氧）。有氧写 minutes，跑步机再写 incline（坡度，单位 %）和 speed（速度，单位 km/h），其余的走法写在 note 里。
 - sets：组数。reps：[下限, 上限]。restSeconds：组间休息秒数。
 - hold：按时间坚持的动作写 true，例如平板支撑，这时 reps 是秒数。
 - perSide：左右分开做的写 true，次数写单侧的。

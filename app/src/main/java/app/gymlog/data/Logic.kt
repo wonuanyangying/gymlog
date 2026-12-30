@@ -97,13 +97,16 @@ fun AppData.sessionFor(date: LocalDate, day: PlanDay): Session {
     val saved = savedSession(date, day)
     val exercises = effectiveDay(date, day).exercises
     val savedById = saved?.items.orEmpty().associateBy { it.exerciseId }
-    val planned = exercises.map { savedById[it.id] ?: freshLog(it, date) }
+    val planned = exercises.map { savedById[it.id]?.withPace(it) ?: freshLog(it, date) }
     val plannedIds = exercises.map { it.id }.toSet()
     val removedButDone = saved?.items.orEmpty().filter { it.exerciseId !in plannedIds && it.doneCount > 0 }
     // 整天的内容都换掉了（例如把别的日子复制过来），做过的还叫原来的名字
     val replaced = removedButDone.isNotEmpty() && planned.none { it.doneCount > 0 }
     return (saved ?: Session(date.toString(), day.id, day.title, emptyList())).copy(title = if (replaced) saved!!.title else day.title, items = planned + removedButDone)
 }
+
+/** 旧版存下的当天记录里，没做的有氧还没有坡度和速度，照计划补上，不然没处改。做完的不替他编。 */
+private fun ExerciseLog.withPace(e: Exercise) = if (!isCardio || isDone || incline != null || speed != null) this else copy(incline = e.startIncline, speed = e.startSpeed)
 
 fun AppData.withSession(session: Session): AppData {
     val others = sessions.filterNot { it.date == session.date && it.dayId == session.dayId }
@@ -138,7 +141,7 @@ internal fun AppData.freshLog(e: Exercise, date: LocalDate): ExerciseLog {
             else -> SetLog(e.weight.firstOrNull(), e.lower)
         }
     }
-    return ExerciseLog(e.id, e.name, e.type, e.weightType, e.perSide, e.hold, e.minutes, sets)
+    return ExerciseLog(e.id, e.name, e.type, e.weightType, e.perSide, e.hold, e.minutes, sets, incline = e.startIncline, speed = e.startSpeed)
 }
 
 /** 新动作的第一周、以及用户选了减量的那一周，只做 2 组。 */
@@ -447,6 +450,9 @@ fun Exercise.targetText(setCount: Int = sets): String {
     return "$setCount 组 · ${if (perSide) "每侧 " else ""}$range ${if (hold) "秒" else "次"}"
 }
 
+/** 编辑计划和导入预览里的一行：有氧再带上坡度和速度，计划里没写的就是打卡时先填的那个数。 */
+fun Exercise.fullText(): String = if (isCardio) cardioText(minutes, startIncline, startSpeed) else targetText()
+
 /** 接下来该做的那一组，例如“哑铃卧推第 2 组，每只 10 kg × 8 次”。都做完了返回 null。 */
 fun ExerciseLog.nextSet(): String? {
     val i = sets.indexOfFirst { !it.done }.takeIf { it >= 0 } ?: return null
@@ -456,7 +462,7 @@ fun ExerciseLog.nextSet(): String? {
 
 /** 历史里的一行，例如“每只 10 kg × 12、12、10”。 */
 fun ExerciseLog.summary(): String {
-    if (isCardio) return "${minutes ?: 10} 分钟"
+    if (isCardio) return cardioText(minutes, incline, speed)
     val done = sets.filter { it.done }
     if (done.isEmpty()) return "没做"
     val sameWeight = done.map { it.weight ?: 0.0 }.toSet().size <= 1

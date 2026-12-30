@@ -6,7 +6,7 @@
     {
       "id": "mon", "weekday": 1, "title": "跑步机爬坡", "optional": true,
       "exercises": [
-        { "id": "treadmill-incline", "name": "跑步机爬坡走", "type": "cardio", "minutes": 25, "note": "坡度 5–6%，速度 5 km/h。头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。" }
+        { "id": "treadmill-incline", "name": "跑步机爬坡走", "type": "cardio", "minutes": 25, "incline": 6, "speed": 5, "note": "头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。" }
       ]
     },
     {
@@ -25,7 +25,7 @@
         { "id": "db-shoulder-press", "name": "哑铃推举", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "perHand", "weight": [8, 10], "increment": 2, "restSeconds": 120, "priority": true },
         { "id": "lateral-raise", "name": "侧平举", "type": "strength", "sets": 2, "reps": [10, 15], "weightType": "perHand", "weight": [4, 5], "increment": 1, "restSeconds": 60 },
         { "id": "cable-pushdown", "name": "绳索下压", "type": "strength", "sets": 2, "reps": [10, 15], "weightType": "total", "weight": [10, 15], "increment": 2.5, "restSeconds": 60 },
-        { "id": "treadmill-incline", "name": "跑步机爬坡走", "type": "cardio", "minutes": 10, "note": "坡度 6%，速度 5 km/h。头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。" }
+        { "id": "treadmill-incline", "name": "跑步机爬坡走", "type": "cardio", "minutes": 10, "incline": 6, "speed": 5, "note": "头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。" }
       ]
     },
     {
@@ -43,7 +43,7 @@
         { "id": "leg-curl", "name": "腿弯举", "type": "strength", "sets": 3, "reps": [10, 15], "weightType": "total", "weight": [40, 40], "increment": 5, "restSeconds": 90, "priority": true },
         { "id": "calf-raise", "name": "提踵", "type": "strength", "sets": 3, "reps": [12, 20], "weightType": "bodyweight", "increment": 4, "restSeconds": 60 },
         { "id": "dead-bug", "name": "死虫式", "type": "strength", "sets": 2, "reps": [8, 12], "perSide": true, "weightType": "bodyweight", "restSeconds": 60 },
-        { "id": "treadmill-incline", "name": "跑步机爬坡走", "type": "cardio", "minutes": 10, "note": "坡度 2–3%，速度 4.5–5 km/h。头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。" }
+        { "id": "treadmill-incline", "name": "跑步机爬坡走", "type": "cardio", "minutes": 10, "incline": 3, "speed": 5, "note": "头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。" }
       ]
     },
     {
@@ -62,7 +62,7 @@
         { "id": "straight-arm-pulldown", "name": "直臂下压", "type": "strength", "sets": 2, "reps": [10, 15], "weightType": "total", "weight": [15, 15], "increment": 2.5, "restSeconds": 75 },
         { "id": "face-pull", "name": "绳索面拉", "type": "strength", "sets": 3, "reps": [12, 15], "weightType": "total", "weight": [15, 15], "increment": 2.5, "restSeconds": 60 },
         { "id": "db-curl", "name": "哑铃弯举", "type": "strength", "sets": 2, "reps": [10, 15], "weightType": "perHand", "weight": [5, 6], "increment": 1, "restSeconds": 60 },
-        { "id": "treadmill-incline", "name": "跑步机爬坡走", "type": "cardio", "minutes": 10, "note": "坡度 6%，速度 5 km/h。头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。" }
+        { "id": "treadmill-incline", "name": "跑步机爬坡走", "type": "cardio", "minutes": 10, "incline": 6, "speed": 5, "note": "头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。" }
       ]
     },
     {
@@ -80,7 +80,7 @@
         { "id": "romanian-deadlift", "name": "罗马尼亚硬拉", "type": "strength", "sets": 3, "reps": [8, 12], "weightType": "perHand", "weight": [10, 12], "increment": 2, "restSeconds": 120, "priority": true },
         { "id": "hip-abduction", "name": "髋外展", "type": "strength", "sets": 2, "reps": [12, 20], "weightType": "total", "weight": [15, 20], "increment": 5, "restSeconds": 60 },
         { "id": "crunch", "name": "卷腹", "type": "strength", "sets": 3, "reps": [12, 15], "weightType": "bodyweight", "restSeconds": 60, "note": "起身时呼气，不憋气。做完不舒服就换成死虫式。" },
-        { "id": "treadmill-incline", "name": "跑步机爬坡走", "type": "cardio", "minutes": 15, "note": "坡度 2–3%，速度 4.5–5 km/h。头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。" }
+        { "id": "treadmill-incline", "name": "跑步机爬坡走", "type": "cardio", "minutes": 15, "incline": 3, "speed": 5, "note": "头 2 分钟平走 4 km/h，最后 2 分钟放慢。不抓扶手。" }
       ]
     }
   ],

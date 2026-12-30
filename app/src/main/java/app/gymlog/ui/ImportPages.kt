@@ -162,10 +162,9 @@ private fun Plan.moves() = days.flatMap { it.exercises }.groupBy { if (it.isCard
  */
 fun planChanges(old: Plan, new: Plan, practiced: Set<String> = emptySet()): List<String> {
     fun List<Exercise>.targets() = map { it.targetText().replace(" · ", " ") }.toSet()
-    fun List<Exercise>.weights() = filter { !it.isCardio }
-        .map { if (it.weight.isEmpty() && it.weightType != Exercise.BODYWEIGHT) "重量自己定" else formatWeight(it.weight.firstOrNull(), it.weightType) }.toSet()
+    fun List<Exercise>.weights() = map { if (it.weight.isEmpty() && it.weightType != Exercise.BODYWEIGHT) "重量自己定" else formatWeight(it.weight.firstOrNull(), it.weightType) }.toSet()
     val before = old.moves()
-    return new.moves().mapNotNull { (key, now) ->
+    return cardioChanges(old, new) + new.moves().filterValues { !it.first().isCardio }.mapNotNull { (key, now) ->
         val was = before[key] ?: return@mapNotNull null
         val weights = (was.weights() to now.weights()).takeIf { now.none { it.id in practiced } }
         val changed = listOfNotNull(was.targets() to now.targets(), weights).filter { (a, b) -> a != b }
@@ -173,6 +172,26 @@ fun planChanges(old: Plan, new: Plan, practiced: Set<String> = emptySet()): List
         "${now.first().name}：${changed.joinToString("，") { it.first.joinToString("、") }} → ${changed.joinToString("，") { it.second.joinToString("、") }}"
     }
 }
+
+/** 有氧每天走法不一样，一天一天比，只说变了的，例如“周二、周四的跑步机爬坡走：坡度 6% → 8%”“周五的跑步机爬坡走：去掉了”。 */
+private fun cardioChanges(old: Plan, new: Plan): List<String> {
+    fun Plan.names() = days.flatMap { it.exercises }.filter { it.isCardio }.map { it.name }.toSet()
+    fun Plan.on(day: Int, name: String) = dayOn(day)?.exercises.orEmpty().filter { it.isCardio && it.name == name }.map { it.fullText() }
+    // 整份计划里新增和去掉的，预览里另外有一行
+    return (old.names() intersect new.names()).flatMap { name ->
+        val days = WEEK_ORDER.map { Triple(it, old.on(it, name), new.on(it, name)) }
+        val changed = days.flatMap { (day, was, now) -> was.zip(now).filter { (a, b) -> a != b }.map { (a, b) -> day to a.changedTo(b) } }
+        val gone = days.flatMap { (day, was, now) -> was.drop(now.size).map { day to it } }
+        val added = days.flatMap { (day, was, now) -> now.drop(was.size).map { day to it } }.toMutableList()
+        // 走法一样、只是挪了一天的不算
+        val removed = gone.filterNot { (_, text) -> added.remove(added.find { it.second == text }) }
+        (changed + removed.map { it.first to "去掉了" } + added.map { it.first to "新加的，${it.second}" })
+            .groupBy({ it.second }, { it.first }).map { (change, on) -> "${on.joinToString("、") { WEEKDAY_NAMES[it] }}的$name：$change" }
+    }
+}
+
+/** 两句“10 分钟，坡度 6%，速度 5 km/h”只写不一样的那几样。 */
+private fun String.changedTo(now: String) = split("，").zip(now.split("，")).filter { (a, b) -> a != b }.joinToString("，") { (a, b) -> "$a → ${b.substringAfter("度 ")}" }
 
 private const val SHOWN_CHANGES = 4
 
@@ -216,9 +235,9 @@ fun PreviewPage(store: Store, page: Page.Preview, onBack: () -> Unit, onUse: () 
 private fun Changes(changes: List<String>) {
     var all by rememberSaveable { mutableStateOf(false) }
     val foldable = changes.size > SHOWN_CHANGES + 1
-    Text("调整了 ${changes.size} 个动作", Modifier.padding(top = 4.dp), style = Type.item)
-    (if (foldable && !all) changes.take(SHOWN_CHANGES) else changes).forEach { Text(it, style = Type.body) }
-    if (foldable) Link(if (all) "收起" else "再看 ${changes.size - SHOWN_CHANGES} 个", Modifier.fillMaxWidth()) { all = !all }
+    Text("调整了 ${changes.size} 处", Modifier.padding(top = 4.dp), style = Type.item)
+    (if (foldable && !all) changes.take(SHOWN_CHANGES) else changes).forEach { Text(it.wholeUnits(), style = Type.body) }
+    if (foldable) Link(if (all) "收起" else "再看 ${changes.size - SHOWN_CHANGES} 处", Modifier.fillMaxWidth()) { all = !all }
 }
 
 @Composable
@@ -246,7 +265,7 @@ private fun PreviewDay(day: PlanDay) = Block {
                 Text(e.name, style = Type.body)
                 if (!e.isCardio && !has3D(e.id)) Hint(if (e.guide == null && e.cues.isEmpty()) "没有 3D 示范，也没有说明" else "没有 3D 示范，有文字说明")
             }
-            Hint(e.targetText().replace(" · ", "，"))
+            Hint(e.fullText().replace(" · ", "，"))
         }
     }
 }

@@ -112,8 +112,11 @@ fun LocalDate.monthDay() = "${monthValue}月${dayOfMonth}日"
 fun LocalDate.weekdayName() = WEEKDAY_NAMES[weekdayIndex()]
 fun String.asMonthDay() = LocalDate.parse(this).monthDay()
 
-/** “30 kg × 12，35 kg × 9”换行时只在逗号后面断开，不能把最后的“9”甩到下一行。 */
-fun String.unbroken() = replace(' ', '\u00A0')
+/** “30 kg × 12，35 kg × 9”换行时只在逗号后面断开，不能把最后的“9”甩到下一行。“km/h”也不能从斜杠那里断开。 */
+fun String.unbroken() = replace(' ', '\u00A0').wholeUnits()
+
+/** 整句话随便在哪换行，只是“4 km/h”“2 分钟”这样的数和单位、“坡度”“速度”这两个词不拆开。 */
+fun String.wholeUnits() = replace(Regex("(?<=[0-9]) "), "\u00A0").replace("km/h", "km\u2060/\u2060h").replace("坡度", "坡\u2060度").replace("速度", "速\u2060度")
 
 /** 页面里的一块白卡片。 */
 @Composable

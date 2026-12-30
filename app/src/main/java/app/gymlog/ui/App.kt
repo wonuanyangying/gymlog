@@ -44,6 +44,7 @@ import app.gymlog.data.Imported
 import app.gymlog.data.MAX_IMPORT_CHARS
 import app.gymlog.data.Store
 import app.gymlog.data.Users
+import app.gymlog.data.pauseCardio
 import app.gymlog.data.totalDays
 import app.gymlog.data.timerForgotten
 import app.gymlog.data.usePlan
@@ -80,12 +81,14 @@ private fun UserApp(users: Users, store: Store, today: LocalDate, openedAt: Long
     val nav = remember { Nav() }
     val rest = rememberSaveable(saver = RestClock.Saver) { RestClock() }
     RestAlarm(rest) { users.store === store }
+    CardioAlarm(store, today) { users.store === store }
     var editing by remember { mutableStateOf<Body?>(null) }
     var backup by remember { mutableStateOf<AppData?>(null) }
 
-    /** 换走以前先把现在这个人的备份好，组间休息也停掉。换完整个界面会重来，停在今天页。 */
+    /** 换走以前先把现在这个人的备份好，组间休息停掉，有氧先暂停。换完整个界面会重来，停在今天页。 */
     fun leaveFor(change: () -> Boolean) {
         rest.stop()
+        store.update { it.pauseCardio(System.currentTimeMillis()) }
         AutoBackup.onLeave(context, store, today)
         context.toast(if (change()) "现在是${users.current.name}" else NOT_SAVED)
     }

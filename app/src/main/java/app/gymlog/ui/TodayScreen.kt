@@ -207,7 +207,8 @@ fun DayList(
                 if (day.warmUp.all { it.id in done }) foldLater(WARM_UP)
             }
         }
-        items(items, key = { it.exerciseId }) { log ->
+        items(items, key = { it.exerciseId }) { saved ->
+            val log = data.shownLog(date, saved)
             val id = log.exerciseId
             ExerciseBlock(
                 log, planned[id], data, date, expanded = id == expanded, onExpand = { opened = if (expanded == id) "" else id },
@@ -219,13 +220,19 @@ fun DayList(
                         nav.open(Page.Pick("把${log.name}换成", planned.keys, single = true, part = Catalog.partOf(id)) { picked -> store.swapForDay(date, day, id, picked.first()); nav.swapped = picked.first().id })
                     },
                     onRemove = { opened = null; store.removeForDay(date, day, id) },
+                    cardio = CardioActions(
+                        start = rest?.let { { it.stop(); store.update { d -> d.startCardio(date, day, id, System.currentTimeMillis()) } } },
+                        end = { store.update { it.checkCardio(System.currentTimeMillis()) } },
+                        always = store.keepPace(date, day, log).takeIf { live },
+                    ),
                 ) { change ->
                     fun now() = store.data.sessionFor(date, day).items.find { it.exerciseId == id }
                     val before = now() ?: return@MoveActions
                     store.editSets(date, day, id, change = change)
                     // 已经去掉的动作，勾全取消后就不在列表里了
                     val after = now()
-                    rest?.follow(before, after, planned[id]?.rest.takeIf { data.restTimer })
+                    // 走着有氧时补勾前面漏的，不能让休息把有氧的倒数顶掉；有氧暂停着就照常歇
+                    rest?.follow(before, after, planned[id]?.rest.takeIf { data.restTimer && data.cardio?.endsAt == null })
                     // 刚做完或刚跳过就收起，自动展开下一个；改已经做完的动作时不收起
                     val closed = after == null || (after.isDone && !before.isDone) || (after.skipped && !before.skipped)
                     if (!log.isCardio) { opened = id; if (closed) foldLater(id) }
@@ -260,6 +267,18 @@ private fun Store.addBackOrNew(date: LocalDate, day: PlanDay, picked: List<Exerc
     val ids = picked.map { it.id }.toSet()
     editSession(date, day) { it.copy(hidden = it.hidden - ids) }
     addForDay(date, day, picked)
+}
+
+/** 把有氧今天填的时间、坡度、速度写进计划，以后每周这天都这样；写完返回一句话，说改成了什么。计划里没有它、或者已经一样了，返回 null。 */
+internal fun Store.keepPace(date: LocalDate, day: PlanDay, log: ExerciseLog): Pair<String, () -> String>? {
+    val e = data.plan.dayOn(day.weekday)?.exercises?.find { it.id == log.exerciseId && it.isCardio } ?: return null
+    val new = e.pacedLike(log)
+    if (new == e.copy(minutes = e.minutes ?: 10, incline = e.startIncline, speed = e.startSpeed)) return null
+    val which = "以后的${WEEKDAY_NAMES[day.weekday]}"
+    return "${which}都这样" to {
+        editPlanIn(date) { p -> p.editDay(day.weekday) { d -> d.edit(e.id) { new } } }
+        "${which}都是 ${new.fullText()}。“计划”里能撤销"
+    }
 }
 
 /** 打勾一组开始歇；动作做完、跳过或取消打勾就不用歇了。最后一组后面要换器械，不催。 */
@@ -314,7 +333,7 @@ private fun AdjustCard(
                 "以后的${weekday}都这样练？",
                 listOfNotNull(
                     "加上${added.joinToString("、")}".takeIf { added.isNotEmpty() }, day.exercises.filter { it.id in session.hidden }.joinToString("、") { it.name }.ifEmpty { null }?.let { "去掉$it" },
-                    swapped.joinToString("，") { (old, new) -> "${old}换成$new" }.ifEmpty { null },
+                    swapped.joinToString("，") { (old, new) -> "把${old}换成$new" }.ifEmpty { null },
                 ).joinToString("，", "计划里的${weekday}会", "。") + "改错了能在计划页最下面撤销。",
                 "写进计划", { keeping = false },
             ) { keeping = false; onKeep() }

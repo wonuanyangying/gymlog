@@ -23,16 +23,16 @@
 
 `app/src/main/java/app/gymlog/` 下：
 
-- `data/Logic.kt`：训练规则、历史和纪录、计时、时长估算。`data/Store.kt`：读写数据。`data/PlanEdit.kt`：编辑计划。`data/Supplements.kt`：补剂的记录和增删改。
+- `data/Logic.kt`：训练规则、历史和纪录、计时、时长估算。`data/Store.kt`：读写数据。`data/PlanEdit.kt`：编辑计划。`data/Supplements.kt`：补剂的记录和增删改。`data/Cardio.kt`：跑步机的坡度和速度、有氧倒计时；写在计划备注最前面的“坡度 6%，速度 5 km/h”读进来时会挪到单独两格，界面上才能改，后面的话不动。
 - `data/Users.kt`：用户名单和切换。第一个用户的数据就在 `files/gymlog.json`，加这个功能以前就在那里，没有搬；其余的在 `files/users/编号/`。名单是 `files/users.json`，坏了会按文件夹重新列一份。同一个用户在进程里只能有一份 `Store`。
 - `data/PlanImport.kt`：导入计划和备份。`data/MarkdownPlan.kt`：把普通 Markdown 认成计划。`data/AiPrompt.kt`：给 AI 的提示词。
 - `data/Catalog.kt`：动作库，每个动作的部位、器械、默认组数、次数、重量。`data/Guides*.kt`：每个动作的详细说明和难易（简单、中等、较难）。`data/MoveFilter.kt`：动作库按部位、器械、难易筛选。`data/MoveNames.kt`：动作的别名（中文、英文、缩写），导入计划时靠它认动作。`data/Pinyin.kt`：动作库按拼音排、分字母；加了首字是多音字的动作，要在里面写明念哪个音，`PinyinTest` 会提醒。
-- `system/`：训练日提醒（每个用户一个闹钟，通知只占一条，几个人同时要练就写到一起）、组间休息（锁屏或切走以后在通知栏和锁屏上接着倒数，到点震动；一加、小米这类手机会把后台 app 整个冻住，要用户在系统的“耗电管理”里允许后台行为才震得了，见 `Background.kt`）、自动备份。
+- `system/`：训练日提醒（每个用户一个闹钟，通知只占一条，几个人同时要练就写到一起）、组间休息和有氧倒计时（锁屏或切走以后在通知栏和锁屏上接着倒数，到点震动；一加、小米这类手机会把后台 app 整个冻住，要用户在系统的“耗电管理”里允许后台行为才震得了，见 `Background.kt`）、自动备份。
 - `ui/`：界面。配色和字体在 `ui/Theme.kt`：四套主题色，每套都有浅色和深色。前三套只有一个主色；“谷歌”按内容分成四色（`Hues`）：蓝是训练和所有按钮，黄是热身和纪录，绿是身体（体重、补剂），红用在常见错误。已练天数的每位数字轮着用蓝、红、绿，休息进度条四色都有。新写界面时按内容取颜色，不要直接用主色。`ThemeTest` 会查每个主题的字看不看得清。3D 里橙红表示发力的肌肉，所以主色避开红橙。`ui/DoneMark.kt` 是打卡的圈，`ui/Calendar.kt` 是日历。`ui/TimerBall.kt` 是离开今天页以后的计时悬浮球，挂在所有页面上面，面板弹出来时让到面板上面；新写面板、确认框用 `Common.kt` 里的 `Sheet`、`Confirm`，直接用 Miuix 的弹窗、或者在页面底部固定一块内容，要加 `Modifier.covering(true)`，球才知道让开。`ui/Body3D.kt` 是播放 3D 动作的渲染器。
 
 其他地方：
 
-- `app/src/main/assets/default_plan.json`：内置计划，和 `plans/优化版计划.json` 是同一份。第一次打开时使用；更新 app 时，没改过计划的会自动换成它，旧的留着能换回，自己改过或导入过的不动。`plan_v1.json`、`plan_v2.json` 是以前的内置计划，用来认出没改过计划的旧数据，不要删。现在是第四版（第三版只差热身里的泡沫轴，没单独存）。再换内置计划时：把现在这份存成 `plan_v4.json`，`Store.BUILT_IN_PLAN` 加 1，在 `upgraded()` 里加一步，`UpgradeTest` 里照着加一条。
+- `app/src/main/assets/default_plan.json`：内置计划，和 `plans/优化版计划.json` 是同一份。第一次打开时使用；更新 app 时，没改过计划的会自动换成它，旧的留着能换回，自己改过或导入过的不动。`plan_v1.json`、`plan_v2.json` 是以前的内置计划，用来认出没改过计划的旧数据，不要删。现在是第四版（第三版只差热身里的泡沫轴，没单独存；坡度和速度后来从备注挪到单独两格，没算新的一版，旧数据读进来先整理成一样的再比）。再换内置计划时：把现在这份存成 `plan_v4.json`，`Store.BUILT_IN_PLAN` 加 1，在 `upgraded()` 里加一步，`UpgradeTest` 里照着加一条。
 - 桌面图标：白底，微笑壶铃，红黄绿蓝绕着走一圈。由 `tools/icon/make.py` 生成，改颜色、改造型都在那里，运行一次就写进 `res/drawable/`。脸要画成白的，不能挖洞：深色模式的启动画面会去掉白底。
 - `app/src/main/res/font/`：圆体，汉字来自 975 圆体，数字来自 Google Sans Flex（都是 OFL，许可在 `assets/licenses/`）。只收了常用的 6763 个汉字，生僻字用系统字体。重新生成的办法见 `tools/font/README.md`。
 - 自动备份存在手机的“下载/健身打卡备份”，一天一个文件，留最近 30 份。第二个用户起放在里面以昵称命名的子文件夹，加用户时定下来，改昵称不会跟着变。清空、恢复备份、删除用户以前，会先另存一份，存上了才动。

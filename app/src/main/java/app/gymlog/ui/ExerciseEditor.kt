@@ -31,8 +31,11 @@ private val WeightTypes = listOf(Exercise.PER_HAND to "每只哑铃", Exercise.T
 @Composable
 fun ExerciseEditor(store: Store, today: LocalDate, day: PlanDay, e: Exercise, edit: ((Plan) -> Plan) -> Unit, onSwap: () -> Unit, onDismiss: () -> Unit) = Sheet(e.name, onDismiss) { close ->
     fun change(by: (Exercise) -> Exercise) = edit { plan -> plan.editDay(day.weekday) { it.edit(e.id, by) } }
-    if (e.isCardio) SavedNumber("时长", "分钟", (e.minutes ?: 10).toDouble(), 5.0, 1..300) { v -> change { it.copy(minutes = v.toInt()) } }
-    else StrengthFields(store, today, e, edit, ::change)
+    if (e.isCardio) {
+        SavedNumber("时间", "分钟", (e.minutes ?: 10).toDouble(), 5.0, 1..300) { v -> change { it.copy(minutes = v.toInt()) } }
+        e.startIncline?.let { up -> SavedNumber("坡度", "%", up, 1.0, INCLINES, decimal = true) { v -> change { it.copy(incline = v) } } }
+        e.startSpeed?.let { fast -> SavedNumber("速度", "km/h", fast, 0.5, SPEEDS, decimal = true) { v -> change { it.copy(speed = v) } } }
+    } else StrengthFields(store, today, e, edit, ::change)
     Hint("改完这天约 ${day.estimatedMinutes()} 分钟" + (day.offText()?.let { "，$it" } ?: "") + "。")
     SecondaryButton("换成别的动作", Modifier.align(Alignment.CenterHorizontally), onSwap)
     PrimaryButton("改好了", onClick = close)
@@ -120,9 +123,9 @@ private fun RepsFields(e: Exercise, onSave: (List<Int>) -> Unit) = Column(vertic
     }
 }
 
-/** 改了就存的数字。清空或超出范围时，计划还原成打开时的数，不能停在打到一半的那一位上。 */
+/** 改了就存的数字。清空或超出范围时，还原成打开时的数，不能停在打到一半的那一位上。[start] 是空着时加减从几算起。 */
 @Composable
-internal fun SavedNumber(label: String, unit: String, saved: Double?, step: Double, range: IntRange, decimal: Boolean = false, onClear: () -> Unit = {}, onSave: (Double) -> Unit) =
+internal fun SavedNumber(label: String, unit: String, saved: Double?, step: Double, range: IntRange, decimal: Boolean = false, start: Double = 0.0, onClear: () -> Unit = {}, onSave: (Double) -> Unit) =
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         var text by remember { mutableStateOf(saved?.let(::formatNumber).orEmpty()) }
         val opened = remember { saved }
@@ -130,7 +133,7 @@ internal fun SavedNumber(label: String, unit: String, saved: Double?, step: Doub
         NumberField(label, unit, text, step, {
             text = it
             (value() ?: opened)?.let(onSave) ?: onClear()
-        }, decimal, from = saved ?: 0.0)
+        }, decimal, from = saved ?: start)
         if (value() == null && (saved != null || text.isNotEmpty())) Warn("填 ${range.first} 到 ${range.last}" + (saved?.let { "，现在还按 ${formatNumber(it)} 算" } ?: "") + "。")
     }
 

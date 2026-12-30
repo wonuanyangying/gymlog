@@ -309,6 +309,13 @@ class ImportTest {
         val twice = plan.editDay(5) { it.plus(listOf(plan.exercise("db-bench-press").copy(sets = 2))) }
         assertEquals("一周做两次、只改一次", listOf("哑铃卧推：3 组 8–12 次 → 3 组 8–12 次、2 组 8–12 次"), planChanges(plan, twice))
         val longer = plan.editDay(2) { d -> d.edit("cardio-tue") { it.copy(id = "walk", minutes = 15) } }
-        assertEquals(listOf("户外快走：20 分钟、10 分钟 → 20 分钟、15 分钟、10 分钟"), planChanges(plan, longer))
+        assertEquals(listOf("周二的户外快走：10 分钟 → 15 分钟"), planChanges(plan, longer))
+    }
+
+    @Test fun `数字前面写了约号的也认`() {
+        fun read(fields: String, top: String = "") = (parseImport("""{$top"days":[{"weekday":2,"exercises":[{"name":"侧平举",$fields}]}]}""", AppData()) as Imported.NewPlan).plan
+        val e = read(""""sets":"~3","reps":"~15","restSeconds":"～90"""", """"cycleWeeks":"~6",""").also { assertEquals(6, it.cycleWeeks) }.days.single().exercises.single()
+        assertEquals(listOf(3, listOf(15), 90), listOf(e.sets, e.reps, e.restSeconds)); assertEquals("全角数字也认", listOf(8, 12), read(""""reps":"８－１２"""").days.single().exercises.single().reps)
+        assertThrows(ImportException::class.java) { read(""""reps":"-15"""") }
     }
 }

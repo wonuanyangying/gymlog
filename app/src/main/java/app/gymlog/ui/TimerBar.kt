@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import app.gymlog.data.*
+import app.gymlog.system.Counting
 import app.gymlog.system.RestService
 import app.gymlog.system.askedBackground
 import app.gymlog.system.backgroundTip
@@ -76,8 +78,9 @@ fun TimerBar(store: Store, today: LocalDate, rest: RestClock, askForgotten: () -
         change(time)
     }
     Column(Modifier.padding(horizontal = Margin)) {
-        BackgroundNotice(resting = rest.endsAt != null)
-        rest.endsAt?.let { RestBar(rest, it) }
+        val cardio = data.cardio?.takeIf { it.date == today.toString() }
+        BackgroundNotice(counting = rest.endsAt != null || cardio != null)
+        rest.endsAt?.let { RestBar(rest, it) } ?: cardio?.let { CardioBar(store, it) }
         Row(
             Modifier.fillMaxWidth().heightIn(min = 66.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -97,8 +100,9 @@ fun TimerBar(store: Store, today: LocalDate, rest: RestClock, askForgotten: () -
                     PrimaryButton("停止", Modifier.width(120.dp)) {
                         // 忘了停的，先问练了多久，不能把中间的时间都算进去
                         act { time ->
-                            // 不练了，组间休息也不用再数
+                            // 不练了，组间休息不用再数，走到一半的有氧按走了多久记下来
                             rest.stop()
+                            store.update { it.endCardio(time) }
                             if (store.data.run { timerForgotten(today, time) || stoppedLate(time) }) askForgotten()
                             else {
                                 store.update { it.stopTimer(time) }
@@ -153,14 +157,14 @@ internal fun rememberNow(timer: RunningTimer?): State<Long> = produceState(Syste
 
 /** 会冻住后台 app 的手机，头一次歇的时候先说清楚去哪里允许，只主动说这一次；后来真的没震，再说一次。 */
 @Composable
-private fun BackgroundNotice(resting: Boolean) {
+private fun BackgroundNotice(counting: Boolean) {
     val context = LocalContext.current
     var asked by remember { mutableStateOf(context.askedBackground) }
     val again = RestService.wasFrozen
-    if (!again && !(resting && !asked && context.getsFrozen())) return
+    if (!again && !(counting && !asked && context.getsFrozen())) return
     fun close() { asked = true; context.askedBackground = true; RestService.wasFrozen = false }
     Box(Modifier.padding(top = 10.dp)) {
-        Notice((if (again) "刚才歇完没震，是手机把 app 冻住了。" else "锁屏或切走几秒后，手机会冻住这个 app，歇完了不会震。") + "去设置里${context.backgroundTip()}，就好了。") {
+        Notice((if (again) "刚才到点没震，是手机把 app 冻住了。" else "锁屏或切走几秒后，手机会冻住这个 app，到点了不会震。") + "去设置里${context.backgroundTip()}，就好了。") {
             PageButton("去设置") { close(); context.openAppSettings() }
             PageButton(if (again) "知道了" else "不用了") { close() }
         }
@@ -193,17 +197,9 @@ internal fun restSeconds(left: Long) = (left + 999) / 1000
 private fun RestBar(rest: RestClock, endsAt: Long) {
     var skipping by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val colors = MiuixTheme.colorScheme
     val left = restLeft(endsAt)
-    if (left <= 0) {
-        Box(
-            Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 75.dp).background(colors.tertiaryContainer, FieldShape).padding(horizontal = 14.dp, vertical = 10.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) { Text("休息好了，开始下一组", style = Type.heading, color = colors.onTertiaryContainer) }
-        return
-    }
+    if (left <= 0) return OverBar("休息好了，开始下一组")
     val seconds = restSeconds(left)
-    val part by animateFloatAsState((left / (rest.totalSeconds * 1000f)).coerceIn(0f, 1f), tween(1000, easing = LinearEasing), label = "rest")
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = "组间休息，还剩 $seconds 秒" }) {
@@ -214,16 +210,76 @@ private fun RestBar(rest: RestClock, endsAt: Long) {
             // 停一下再收：马上收的话，手快多点的一下会点到后面的列表，把别的动作勾上
             SecondaryButton("跳过") { if (!skipping) { skipping = true; scope.launch { delay(SKIP_MS); rest.stop() } } }
         }
-        val bar = LocalHues.current.bar
-        Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(4.dp).background(colors.secondary, CircleShape)) {
-            // 颜色按整条的长度分段，剩得越少，露出来的颜色越少
-            Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).drawBehind {
-                val each = size.width / part.coerceAtLeast(0.001f) / bar.size
-                bar.forEachIndexed { i, color -> drawRect(color, Offset(each * i, 0f), Size(each, size.height)) }
-            })
-        }
+        LeftBar(left / (rest.totalSeconds * 1000f))
     }
 }
+
+/** 到点以后换成的一句话，和倒数时一样高，下面的列表才不会跳。 */
+@Composable
+private fun OverBar(text: String) {
+    val colors = MiuixTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 75.dp).background(colors.tertiaryContainer, FieldShape).padding(horizontal = 14.dp, vertical = 10.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) { Text(text, style = Type.heading, color = colors.onTertiaryContainer) }
+}
+
+/** 还剩几成。颜色按整条的长度分段，剩得越少，露出来的颜色越少。 */
+@Composable
+private fun LeftBar(left: Float) {
+    val part by animateFloatAsState(left.coerceIn(0f, 1f), tween(1000, easing = LinearEasing), label = "left")
+    val bar = LocalHues.current.bar
+    Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(4.dp).background(MiuixTheme.colorScheme.secondary, CircleShape)) {
+        Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(CircleShape).drawBehind {
+            val each = size.width / part.coerceAtLeast(0.001f) / bar.size
+            bar.forEachIndexed { i, color -> drawRect(color, Offset(each * i, 0f), Size(each, size.height)) }
+        })
+    }
+}
+
+/** 有氧倒计时：能暂停、多走一会儿、提前结束。到点自动打上勾，换成一句提醒。 */
+@Composable
+private fun CardioBar(store: Store, cardio: CardioTimer) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var ending by remember { mutableStateOf(false) }
+    var changedAt by remember { mutableLongStateOf(0L) }
+    val paused = cardio.endsAt == null
+    val left = cardio.endsAt?.let { restLeft(it) } ?: cardio.left
+    if (left <= 0) return OverBar("时间到，${cardio.name}记上了")
+    val seconds = restSeconds(left)
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f).clearAndSetSemantics { contentDescription = cardio.says(seconds) }) {
+                Hint(if (paused) "有氧暂停" else "有氧还剩")
+                Text(formatClock(seconds), style = Type.clock, maxLines = 1)
+            }
+            SecondaryButton("+1 分") { store.update { it.addCardio(60) } }
+            SecondaryButton(if (paused) "继续" else "暂停") {
+                // 走着的时候手不稳，连点两下不能刚停又走
+                val now = System.currentTimeMillis()
+                if (now - changedAt !in 0..DOUBLE_TAP_MS) { changedAt = now; store.update { if (paused) it.resumeCardio(now) else it.pauseCardio(now) } }
+            }
+            // 停一下再收，道理和上面的“跳过”一样
+            SecondaryButton("结束") {
+                if (!ending) {
+                    ending = true
+                    scope.launch {
+                        delay(SKIP_MS)
+                        val now = System.currentTimeMillis()
+                        val minutes = store.data.cardio?.minutesAt(now) ?: 0
+                        store.update { it.endCardio(now) }
+                        context.toast(if (minutes > 0) "${cardio.name}记了 $minutes 分钟" else "不到 1 分钟，没有记")
+                    }
+                }
+            }
+        }
+        LeftBar(left / (cardio.seconds * 1000f))
+    }
+}
+
+/** 念给读屏听的，例如“跑步机爬坡走，还剩 8 分 12 秒”。 */
+internal fun CardioTimer.says(seconds: Long) = "$name${if (endsAt == null) "暂停了" else ""}，还剩 ${seconds / 60} 分 ${seconds % 60} 秒"
 
 /** 休息时屏幕常亮，到点震动，过几秒收起。[here] 是还停在这个用户：点别人的提醒换走以后，不用再替他震。 */
 @Composable
@@ -234,13 +290,35 @@ fun RestAlarm(rest: RestClock, here: () -> Boolean) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
     }
+    CountAlarm(Counting(endsAt, "歇一会儿", rest.next?.let { "接下来：$it" }, "休息好了，开始下一组", rest.next), { here() && rest.endsAt == endsAt }, onGone = rest::stop)
+}
+
+/** 有氧到点震动、打勾，过几秒收起。走的时候不用让屏幕常亮：揣在兜里会误触，锁屏上也看得到还剩多少。 */
+@Composable
+fun CardioAlarm(store: Store, today: LocalDate, here: () -> Boolean) {
+    val cardio = store.data.cardio ?: return
+    // 昨天停在半路没管的，按走过的记下来
+    LaunchedEffect(cardio, today) { if (cardio.endsAt == null && cardio.date != today.toString()) store.update { it.endCardio(System.currentTimeMillis()) } }
+    val endsAt = cardio.endsAt ?: return
+    CountAlarm(
+        Counting(endsAt, cardio.name, cardio.log.copy(minutes = cardio.seconds / 60).summary(), "${cardio.name}，时间到", "${cardio.seconds / 60} 分钟做完了"), { here() && store.data.cardio?.endsAt == endsAt },
+        onOver = { store.update { it.tickCardio(System.currentTimeMillis()) } }, onGone = { store.update { if (it.cardio?.endsAt == endsAt) it.copy(cardio = null) else it } },
+    )
+}
+
+/** 到点震动，过几秒收起。[here] 是还在数这一个；[onOver] 到点时来，[onGone] 过几秒以后来。 */
+@Composable
+private fun CountAlarm(counting: Counting, here: () -> Boolean, onOver: () -> Unit = {}, onGone: () -> Unit) {
+    val endsAt = counting.endsAt
+    val view = LocalView.current
+    val now by rememberUpdatedState(counting)
     // 切到别的 app 或锁屏后，换到通知栏和锁屏上数，由它来震
     var away by remember { mutableStateOf(false) }
     LifecycleStartEffect(endsAt) {
         away = false
         onStopOrDispose {
             away = true
-            if (here() && rest.endsAt == endsAt && endsAt > System.currentTimeMillis()) RestService.start(view.context, endsAt, rest.next)
+            if (here() && endsAt > System.currentTimeMillis()) RestService.start(view.context, now)
         }
     }
     LaunchedEffect(endsAt) {
@@ -249,8 +327,9 @@ fun RestAlarm(rest: RestClock, here: () -> Boolean) {
         // 手机休眠时 delay 会停，所以每秒对一次时间
         while (left() > 0) delay(left().coerceIn(1, 1000))
         if (waiting && !away && left() > -REST_OVER_MS) view.context.vibrateRestOver()
+        onOver()
         delay((left() + REST_OVER_MS).coerceAtLeast(0))
-        rest.stop()
+        onGone()
     }
 }
 

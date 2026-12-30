@@ -55,7 +55,7 @@ class Store(
     /** 用备份替换全部数据。旧版的备份也要换成新格式。 */
     fun restore(backup: AppData) = update { now ->
         // 计时和备份状态是这台手机自己的，不跟着备份走
-        backup.upgraded().copy(autoBackup = now.autoBackup, lastBackup = now.lastBackup, backupFailed = now.backupFailed, timer = now.timer)
+        backup.upgraded().copy(autoBackup = now.autoBackup, lastBackup = now.lastBackup, backupFailed = now.backupFailed, timer = now.timer, cardio = null)
     }
 
     /** 备份里一共练过几天，按恢复以后的算。 */
@@ -180,9 +180,12 @@ fun Store.editSets(
     date: LocalDate, day: PlanDay, exerciseId: String, now: Long = System.currentTimeMillis(), change: (ExerciseLog) -> ExerciseLog,
 ) = update { d ->
     val session = d.sessionFor(date, day)
-    d.withSession(session.copy(items = session.items.map { if (it.exerciseId == exerciseId) change(it) else it }))
+    d.withSession(session.copy(items = session.items.map { if (it.exerciseId == exerciseId) change(it) else it })).copy(
         // 正在计时的时候去补以前的记录，不能算进这次锻炼
-        .copy(timer = d.timer?.let { if (it.date == date.toString()) it.copy(lastTickAt = now) else it })
+        timer = d.timer?.let { if (it.date == date.toString()) it.copy(lastTickAt = now) else it },
+        // 走着的时候改坡度，倒计时手里那份也改：锁屏上写的、走完记的都是它。打没打勾不归它管
+        cardio = d.cardio?.let { c -> if (c.date == date.toString() && c.exerciseId == exerciseId) c.copy(log = change(c.log).copy(sets = c.log.sets)) else c },
+    )
 }
 
 /** 改某一天的训练记录本身：热身、临时加减动作等。 */
@@ -223,7 +226,11 @@ fun Store.putBackForDay(date: LocalDate, day: PlanDay, exerciseId: String) = edi
 
 /** 这天临时加的、去掉的、换掉的都写进计划，以后每周这天都这样。打过的勾不动。 */
 fun Store.keepForPlan(date: LocalDate, day: PlanDay, edit: ((Plan) -> Plan) -> Unit) {
-    val moves = data.effectiveDay(date, day).exercises
+    val logs = data.sessionFor(date, day).items.map { data.shownLog(date, it) }
+    // 加的、换进来的有氧带上今天填的时间、坡度、速度。计划里本来就有的不动，要改点卡片里的“以后的周几都这样”
+    val moves = data.effectiveDay(date, day).exercises.map { e ->
+        if (!e.isCardio || day.exercises.any { it.id == e.id }) e else logs.find { it.exerciseId == e.id }?.let(e::pacedLike) ?: e
+    }
     edit { p -> p.editDay(day.weekday) { it.copy(exercises = moves) } }
     data.plan.dayOn(day.weekday)?.let { now -> editSession(date, now) { it.copy(extra = emptyList(), hidden = emptySet(), swaps = emptyMap()) } }
 }

@@ -38,7 +38,7 @@ const val MAX_IMPORT_CHARS = 5_000_000
 
 fun AppData.toBackupText(): String = BackupJson.encodeToString(AppData.serializer(), this)
 
-fun parseBackup(text: String): AppData = AppJson.decodeFromString(AppData.serializer(), text)
+fun parseBackup(text: String): AppData = AppJson.decodeFromString(AppData.serializer(), text).tidyPace()
 
 /** 我们自己格式里的字段名。出现了却解析不了，就是 JSON 没复制全。 */
 private val OUR_KEYS = Regex("[\"“](?:days|exercises|planName|sessions)[\"”]\\s*[:：]")
@@ -51,7 +51,7 @@ fun parseImport(text: String, current: AppData): Imported {
     val root = extractJson(text)?.let(::decodeObject)
     if (root != null && root.text("kind") == AppData.BACKUP_KIND) {
         return try {
-            Imported.Backup(AppJson.decodeFromJsonElement(AppData.serializer(), root).also(::checkBackup))
+            Imported.Backup(AppJson.decodeFromJsonElement(AppData.serializer(), root).also(::checkBackup).tidyPace())
         } catch (e: IllegalArgumentException) {
             throw ImportException("备份文件损坏，没法恢复。")
         } catch (e: DateTimeException) {
@@ -128,17 +128,21 @@ private fun JsonObject.lines(key: String): List<String> {
     return written.map { it.replace(Regex("^\\s*(\\d+[.、)）](?!\\d)|[\\-•])\\s*"), "").trim().take(MAX_TEXT) }.filter { it.isNotEmpty() }.take(MAX_LINES)
 }
 
-private val NUMBER = Regex("\\d+(\\.\\d+)?")
+// 安卓上 \d 连全角数字也认，取出来又变不成数，所以写 0-9
+private val NUMBER = Regex("[0-9]+(\\.[0-9]+)?")
+private val SPEED_UNIT = Regex("(?:公里|千米)\\s*[/每]\\s*小?时|每小时")
 
 /** 从 10、"3 组"、"8-12"、[8, "12"] 里取出数字；看不懂返回 null。seconds 时“2 分钟”算 120。 */
 private fun numbersIn(value: JsonElement, seconds: Boolean): List<Double>? {
     if (value is JsonArray) return value.map { numbersIn(it, seconds)?.singleOrNull() ?: return null }
-    val text = plain(value)
-    text.toDoubleOrNull()?.let { n -> return if (n.isFinite()) listOf(n) else null }
+    // 先认原文：换成半角以后，“~15”会变成 -15
+    plain(value).toDoubleOrNull()?.let { n -> return if (n.isFinite()) listOf(n) else null }
+    // “5.5 公里/小时”里的“小时”是速度的单位，不是时长
+    val text = plain(value).key().replace(SPEED_UNIT, "")
     if (Regex("磅|lb|(?<!公)斤|小时|米").containsMatchIn(text) || (!seconds && "秒" in text)) return null
     val found = NUMBER.findAll(text).toList()
     if (found.size !in 1..2) return null
-    if (found.size == 2 && !Regex("[\\-–—~～至到]").containsMatchIn(text.substring(found[0].range.last + 1, found[1].range.first))) return null
+    if (found.size == 2 && !Regex("[-至到]").containsMatchIn(text.substring(found[0].range.last + 1, found[1].range.first))) return null
     val scale = if (seconds && "分" in text) 60 else 1
     return found.map { it.value.toDouble() * scale }
 }
@@ -257,7 +261,10 @@ private fun readExercise(json: JsonObject, weekday: Int, known: Known): Exercise
     if (type == Exercise.CARDIO) {
         val id = json.text("id").ifEmpty { known.cardioId(weekday, name) ?: listed?.id ?: "cardio-${DAY_IDS[weekday]}" }
         val minutes = fields.numbers("minutes", "分钟数", MINUTES_RULE, 1.0..300.0)?.lastOrNull()?.toInt() ?: listed?.minutes ?: throw ImportException("${fields.where}$MINUTES_RULE。")
-        return Exercise(id, name, type, minutes, note = note, cues = json.lines("cues"), priority = fields.flag("priority") == true, isNew = fields.flag("isNew") == true)
+        val treadmill = onTreadmill(name)
+        val incline = if (treadmill) fields.numbers("incline", "坡度", "应该是 0 到 40，单位 %", 0.0..40.0, whole = false)?.maxOrNull() else null
+        val speed = if (treadmill) fields.numbers("speed", "速度", "应该是 1 到 20，单位 km/h", 1.0..20.0, whole = false)?.maxOrNull() else null
+        return Exercise(id, name, type, minutes, incline, speed, note = note, cues = json.lines("cues"), priority = fields.flag("priority") == true, isNew = fields.flag("isNew") == true).tidyPace()
     }
 
     val mine = known.find(sameId)

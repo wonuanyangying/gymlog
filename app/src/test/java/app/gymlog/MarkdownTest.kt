@@ -1783,4 +1783,11 @@ class MarkdownTest {
         mapOf("Barbell Bench Press" to "barbell-bench-press", "Pull-ups" to "pull-up", "Seated Row" to "seated-row", "Face Pulls" to "face-pull", "Bulgarian Split Squat" to "bulgarian-split-squat", "Hip Thrust" to "hip-thrust", "Dead Bug" to "dead-bug")
             .forEach { (name, id) -> assertEquals(name, id, one("$name 3x10").substringBefore(' ')) }
     }
+
+    @Test fun `组数前面先写动作快慢的_名字不能带上半截`() {
+        for (line in listOf("哑铃卧推 下放速度 3 秒，3组×10次", "- 哑铃卧推（离心速度 3 秒）：3组×10次")) {
+            val e = (parseImport("周二 胸\n俯卧撑 3组×12次\n$line", AppData()) as Imported.NewPlan).plan.days.single().exercises.last()
+            assertEquals(line, listOf("db-bench-press", "哑铃卧推", 3), listOf(e.id, e.name, e.sets)); assertTrue(line, "速度 3 秒" in e.note!!)
+        }
+    }
 }

@@ -122,21 +122,22 @@ private var Context.ballSpot: BallSpot
     get() = BallSpot().let { BallSpot(phone.getBoolean("ballRight", it.right), phone.getFloat("ballDown", it.down).takeIf { down -> down in 0f..1f } ?: it.down) }
     set(value) = phone.edit().putBoolean("ballRight", value.right).putFloat("ballDown", value.down).apply()
 
-/** 球上写的数从哪来：练了多久看 [data] 里 [day] 这天的，歇到 [endsAt]。 */
+/** 球上写的数从哪来：练了多久、有氧还剩多少看 [data] 里 [day] 这天的，歇到 [endsAt]。 */
 private data class Face(val data: AppData, val day: LocalDate, val endsAt: Long?)
 
 /** 有球的时候，“我的”“计划”这些有底栏的页面底下多留一截，最后一行才滚得到球上面。 */
-fun AppData.ballRoom() = if (timer != null) 60.dp else 0.dp
+fun AppData.ballRoom() = if (timer != null || cardio != null) 60.dp else 0.dp
 
 /**
- * 离开今天页以后，计时收成一个球，挂在所有页面上面。平时写练了多久，组间休息时写还要歇多久。
+ * 离开今天页以后，计时收成一个球，挂在所有页面上面。平时写练了多久，组间休息、有氧倒数时写还剩多少。
  * 点一下回到今天；能拖，松手靠到近的一边。[away] 是现在不在今天页。
  */
 @Composable
 fun TimerBall(store: Store, today: LocalDate, rest: RestClock, away: Boolean, onClick: () -> Unit) {
     // 前几天忘了停的不算，那个由今天页来问
     val timer = store.data.timer?.takeIf { it.date == today.toString() }
-    val show = away && (timer != null || rest.endsAt != null)
+    val cardio = store.data.cardio?.takeIf { it.date == today.toString() }
+    val show = away && (timer != null || rest.endsAt != null || cardio != null)
     val out = animateFloatAsState(if (show) 1f else 0f, tween(PAGE_MS, easing = PageEasing), label = "ball")
     val gone by remember { derivedStateOf { out.value == 0f } }
     // 收走的那一下还在画，内容要留着，不能先变成 00:00
@@ -207,20 +208,22 @@ fun TimerBall(store: Store, today: LocalDate, rest: RestClock, away: Boolean, on
     }
 }
 
-/** 球面：外面一圈是还要歇多久，不歇的时候是满的；歇完了整个球变色。 */
+/** 球面：外面一圈是还剩多少，没在倒数的时候是满的；到点了整个球变色。 */
 @Composable
 private fun BallFace(face: Face, rest: RestClock, onClick: () -> Unit) {
     val colors = MiuixTheme.colorScheme
     val bar = LocalHues.current.bar
     val now by rememberNow(face.data.timer)
     val seconds = face.data.secondsOn(face.day.toString(), now)
-    val left = face.endsAt?.let { restLeft(it) }
+    val cardio = face.data.cardio?.takeIf { face.endsAt == null && it.date == face.day.toString() }
+    val left = (face.endsAt ?: cardio?.endsAt)?.let { restLeft(it) } ?: cardio?.left
     val over = left != null && left <= 0
-    val part by animateFloatAsState(if (left == null) 1f else (left / (rest.totalSeconds * 1000f)).coerceIn(0f, 1f), tween(1000, easing = LinearEasing), label = "ball ring")
+    val part by animateFloatAsState(if (left == null) 1f else (left / ((cardio?.seconds ?: rest.totalSeconds) * 1000f)).coerceIn(0f, 1f), tween(1000, easing = LinearEasing), label = "ball ring")
     val fill by animateColorAsState(if (over) colors.primary else colors.surfaceContainer, label = "ball fill")
     val says = when {
         left == null -> "已经练了 ${formatDuration(seconds)}"
-        over -> "休息好了，开始下一组"
+        over -> if (cardio != null) "${cardio.name}，时间到" else "休息好了，开始下一组"
+        cardio != null -> cardio.says(restSeconds(left))
         else -> "组间休息，还剩 ${restSeconds(left)} 秒"
     }
     Box(
@@ -229,10 +232,10 @@ private fun BallFace(face: Face, rest: RestClock, onClick: () -> Unit) {
             .drawBehind { if (!over) { ring(listOf(colors.secondary), 1f); ring(bar, part) } },
         contentAlignment = Alignment.Center,
     ) {
-        if (over) Text("休息\n好了", style = Type.item.sized(15.dp), color = colors.onPrimary, textAlign = TextAlign.Center)
+        if (over) Text(if (cardio != null) "时间\n到了" else "休息\n好了", style = Type.item.sized(15.dp), color = colors.onPrimary, textAlign = TextAlign.Center)
         else Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val time = formatClock(left?.let(::restSeconds) ?: seconds)
-            Text(if (left == null) "已练" else "休息", style = Type.tiny.sized(11.dp), color = colors.onSurfaceVariantSummary, maxLines = 1)
+            Text(if (left == null) "已练" else if (cardio == null) "休息" else if (cardio.endsAt == null) "暂停" else "有氧", style = Type.tiny.sized(11.dp), color = colors.onSurfaceVariantSummary, maxLines = 1)
             // 过了一小时是 1:02:05，要小一号才放得下
             Text(time, style = Type.clock.sized(if (time.length > 5) 13.dp else 17.dp), color = colors.onSurface, maxLines = 1, softWrap = false)
         }

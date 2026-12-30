@@ -2,6 +2,7 @@ package app.gymlog.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -109,7 +110,11 @@ private fun DayTable(day: PlanDay, openDetail: (String) -> Unit, onEdit: () -> U
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if (shown) MoveThumb(ExerciseLibrary.find(e.id, e.name)?.id ?: e.id, e.name) { openDetail(e.id) }
-            Text(e.name, Modifier.weight(1f), style = Type.body)
+            Column(Modifier.weight(1f)) {
+                Text(e.name, style = Type.body)
+                // 坡度和速度写在名字下面：都放右边的话，名字会被挤成一列
+                if (e.startIncline != null) Hint(e.fullText().substringAfter("，").unbroken())
+            }
             Hint(e.targetText().replace(" · ", "，"))
         }
     }

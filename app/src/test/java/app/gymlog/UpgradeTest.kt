@@ -30,7 +30,7 @@ class UpgradeTest {
         assertEquals(listOf("有氧", "胸背", "腿臀", "背胸", "腿腹"), builtInPlan.days.map { it.shortName() })
         listOf("胸", "背", "腿和臀").forEach { part -> assertEquals("$part 一周两次", 2, days.count { d -> d.exercises.any { !it.isCardio && Catalog.partOf(it.id) == part } }) }
         val moves = builtInPlan.days.flatMap { it.exercises }
-        assertTrue("健身房没有腿举机", moves.none { it.id == "leg-press" }); assertTrue("有氧都在跑步机上", moves.filter { it.isCardio }.all { it.id == "treadmill-incline" && "坡度" in it.note!! && "km/h" in it.note })
+        assertTrue("健身房没有腿举机", moves.none { it.id == "leg-press" }); assertTrue("有氧都在跑步机上", moves.filter { it.isCardio }.all { it.id == "treadmill-incline" && it.incline != null && it.speed != null })
         assertTrue("都是动作库里有的", moves.filter { !it.isCardio }.all { Catalog.find(it.id)?.name == it.name })
         days.forEach { assertEquals("${it.name} ${it.estimatedMinutes()} 分钟", 0, it.offBy()) }
         assertTrue(builtInPlan.days.all { it.partsHint() == null })

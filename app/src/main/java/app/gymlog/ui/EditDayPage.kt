@@ -179,7 +179,7 @@ private fun ExerciseRow(
 
 /** 一行摘要，例如“3 组 · 8–12 次 · 起始每只 10 kg · 歇 120 秒”。 */
 private fun Exercise.planText(): String {
-    if (isCardio) return targetText()
+    if (isCardio) return fullText().replace("，", " · ")
     val first = weight.firstOrNull()
     val start = when {
         weightType == Exercise.BODYWEIGHT -> formatWeight(first, weightType)
