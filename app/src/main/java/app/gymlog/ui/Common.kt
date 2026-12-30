@@ -46,8 +46,10 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,6 +65,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -306,6 +310,20 @@ fun <I, O> rememberPicker(contract: ActivityResultContract<I, O>, onResult: (O) 
     return { input -> if (!open) { open = true; launcher.launch(input) } }
 }
 
+/** 从底下盖上来的面板、确认框，还有固定在页面底部的一块，各自的上沿在屏幕上多高。 */
+private val covers = mutableStateMapOf<Any, Float>()
+
+/** 从屏幕上多高往下被盖住了，没有就是空的。计时的悬浮球靠它让到上面。 */
+val coveredFrom: Float? get() = covers.values.minOrNull()
+
+/** 给盖在底下的东西用：[on] 的时候记下它的上沿。 */
+@Composable
+internal fun Modifier.covering(on: Boolean): Modifier {
+    val me = remember { Any() }
+    DisposableEffect(on) { onDispose { covers -= me } }
+    return if (on) onGloballyPositioned { covers[me] = it.positionInWindow().y } else this
+}
+
 /**
  * 底部弹出的面板。面板里的按钮要关掉它时调 close，会先滑下去再消失；[onDismiss] 在滑完以后才来。
  * [bottom] 是内容很长时也一直看得到的那个按钮，不跟着内容滚。
@@ -314,7 +332,7 @@ fun <I, O> rememberPicker(contract: ActivityResultContract<I, O>, onResult: (O) 
 fun Sheet(title: String, onDismiss: () -> Unit, bottom: (@Composable (close: () -> Unit) -> Unit)? = null, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     var show by remember { mutableStateOf(true) }
     val close = { show = false }
-    WindowBottomSheet(show = show, title = title, onDismissRequest = close, onDismissFinished = onDismiss) {
+    WindowBottomSheet(show = show, Modifier.covering(show), title = title, onDismissRequest = close, onDismissFinished = onDismiss) {
         Column(Modifier.ignoreTouches(!show).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) { content(close) }
             bottom?.invoke(close)
@@ -327,7 +345,7 @@ fun Sheet(title: String, onDismiss: () -> Unit, bottom: (@Composable (close: () 
 fun Confirm(title: String, text: String, action: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     var show by remember { mutableStateOf(true) }
     var agreed by remember { mutableStateOf(false) }
-    WindowDialog(show, title = title, summary = text, onDismissRequest = { show = false }, onDismissFinished = { if (agreed) onConfirm() else onDismiss() }) {
+    WindowDialog(show, Modifier.covering(show), title = title, summary = text, onDismissRequest = { show = false }, onDismissFinished = { if (agreed) onConfirm() else onDismiss() }) {
         Row(Modifier.ignoreTouches(!show).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SecondaryButton("取消", Modifier.weight(1f).fillMaxHeight()) { show = false }
             PrimaryButton(action, Modifier.weight(1f)) { agreed = true; show = false }

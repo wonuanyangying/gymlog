@@ -172,12 +172,9 @@ private const val REST_OVER_MS = 6000L
 
 private const val SKIP_MS = 350L
 
-/** 组间休息：剩余时间和进度；到点后换成一句提醒。 */
+/** 还要歇多少毫秒，每秒走一次；到点以后不再走，是 0 或负数。 */
 @Composable
-private fun RestBar(rest: RestClock, endsAt: Long) {
-    var skipping by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val colors = MiuixTheme.colorScheme
+internal fun restLeft(endsAt: Long): Long {
     val now by produceState(System.currentTimeMillis(), endsAt) {
         value = System.currentTimeMillis()
         while (value < endsAt) {
@@ -185,7 +182,19 @@ private fun RestBar(rest: RestClock, endsAt: Long) {
             value = System.currentTimeMillis()
         }
     }
-    val left = endsAt - now
+    return endsAt - now
+}
+
+/** 不满一秒的算一秒，到点那一刻才是 0。 */
+internal fun restSeconds(left: Long) = (left + 999) / 1000
+
+/** 组间休息：剩余时间和进度；到点后换成一句提醒。 */
+@Composable
+private fun RestBar(rest: RestClock, endsAt: Long) {
+    var skipping by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val colors = MiuixTheme.colorScheme
+    val left = restLeft(endsAt)
     if (left <= 0) {
         Box(
             Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 75.dp).background(colors.tertiaryContainer, FieldShape).padding(horizontal = 14.dp, vertical = 10.dp),
@@ -193,7 +202,7 @@ private fun RestBar(rest: RestClock, endsAt: Long) {
         ) { Text("休息好了，开始下一组", style = Type.heading, color = colors.onTertiaryContainer) }
         return
     }
-    val seconds = (left + 999) / 1000
+    val seconds = restSeconds(left)
     val part by animateFloatAsState((left / (rest.totalSeconds * 1000f)).coerceIn(0f, 1f), tween(1000, easing = LinearEasing), label = "rest")
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

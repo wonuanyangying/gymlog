@@ -43,7 +43,7 @@ fun PlanScreen(store: Store, today: LocalDate, padding: PaddingValues, nav: Nav)
 
     LazyColumn(
         Modifier.padding(top = padding.calculateTopPadding()), list,
-        contentPadding = PaddingValues(start = Margin, end = Margin, top = 6.dp, bottom = padding.calculateBottomPadding() + 20.dp),
+        contentPadding = PaddingValues(start = Margin, end = Margin, top = 6.dp, bottom = padding.calculateBottomPadding() + 20.dp + data.ballRoom()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {

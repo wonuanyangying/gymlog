@@ -107,7 +107,7 @@ fun ImportPage(store: Store, shared: String, nav: Nav, onImported: (Imported) ->
         if (text.isEmpty() || result?.isFailure == true) Link("交给 AI 调整", Modifier.padding(horizontal = 8.dp)) { nav.open(Page.Ai) }
     }
     // 放在按钮上面、不跟着滚：键盘弹出来也看得到认没认出来
-    result?.let { Box(Modifier.padding(horizontal = Margin).padding(top = 10.dp)) { Found(it, fromClipboard) } }
+    result?.let { Box(Modifier.covering(true).padding(horizontal = Margin).padding(top = 10.dp)) { Found(it, fromClipboard) } }
     PrimaryButton(
         if (result?.getOrNull() is Imported.Backup) "恢复这份备份" else "看看新计划", Modifier.padding(horizontal = Margin, vertical = 12.dp), enabled = result?.isSuccess == true,
     ) { result?.getOrNull()?.let(onImported) }
@@ -186,7 +186,7 @@ fun PreviewPage(store: Store, page: Page.Preview, onBack: () -> Unit, onUse: () 
     val removed = (old.moves() - plan.moves().keys).values.map { it.first().name }
     val changes = planChanges(old, plan, remember { store.data.sessions.flatMap { it.items }.filter { it.doneCount > 0 }.map { it.exerciseId }.toSet() })
     val lost = WEEK_ORDER.filter { old.dayOn(it) != null && plan.dayOn(it) == null }
-    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Margin), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Margin).padding(bottom = store.data.ballRoom()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Block {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(plan.planName, style = Type.title)

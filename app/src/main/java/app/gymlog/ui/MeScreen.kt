@@ -44,7 +44,7 @@ fun MeScreen(
     val trained = remember(data) { data.trainedDates() }
     Column(
         Modifier.padding(top = padding.calculateTopPadding()).verticalScroll(rememberScrollState())
-            .padding(horizontal = Margin).padding(top = 6.dp, bottom = padding.calculateBottomPadding() + 20.dp),
+            .padding(horizontal = Margin).padding(top = 6.dp, bottom = padding.calculateBottomPadding() + 20.dp + data.ballRoom()),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ProfileCard(users, nav, switchTo)

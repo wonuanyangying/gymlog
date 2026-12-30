@@ -112,7 +112,7 @@ private fun UserApp(users: Users, store: Store, today: LocalDate, openedAt: Long
     LaunchedEffect(unread) { unread?.let { nav.open(Page.Import(it)); onIncomingHandled() } }
     // 关掉了组间休息，正在数的这次也不数了
     LaunchedEffect(store.data.restTimer) { if (!store.data.restTimer) rest.stop() }
-    BackHandler(enabled = nav.stack.isNotEmpty() || nav.tab != Nav.TODAY) { if (nav.stack.isEmpty()) nav.tab = Nav.TODAY else nav.back() }
+    BackHandler(enabled = nav.away) { if (nav.stack.isEmpty()) nav.tab = Nav.TODAY else nav.back() }
 
     // 每一层页面各自记住滚动位置，从下一层返回时不会跳回顶部
     val saved = rememberSaveableStateHolder()
@@ -144,6 +144,13 @@ private fun UserApp(users: Users, store: Store, today: LocalDate, openedAt: Long
         }
     }
 
+    TimerBall(store, today, rest, nav.away) {
+        // 编辑一天时又去挑动作，编辑页被盖在下面，轮不到它自己收尾
+        val covered = nav.stack.dropLast(1).firstNotNullOfOrNull { it.value as? Page.EditDay }
+        nav.home(Nav.TODAY)
+        covered?.let { store.dropBlank(it.weekday, today) }
+    }
+
     if (askTimer) ForgottenTimerSheet(store, today) { askTimer = false }
     editing?.let { BodySheet(store, today, it) { editing = null } }
     backup?.let { data ->
@@ -161,14 +168,16 @@ private fun UserApp(users: Users, store: Store, today: LocalDate, openedAt: Long
         }
     }
     (store.loadProblem?.let { "记录读取失败" to it } ?: store.saveProblem?.let { "没存上" to it })?.let { (title, text) ->
-        WindowDialog(show = true, title = title, summary = text) { PrimaryButton("知道了", onClick = store::dismissProblem) }
+        WindowDialog(show = true, Modifier.covering(true), title = title, summary = text) { PrimaryButton("知道了", onClick = store::dismissProblem) }
     }
 }
 
 /** 滑动刚开始的那一刻 isRunning 还是 false，所以看状态。 */
 private val AnimatedVisibilityScope.settled get() = transition.currentState == EnterExitState.Visible && transition.targetState == EnterExitState.Visible
 
-private val PageMotion = tween<IntOffset>(320, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
+internal const val PAGE_MS = 320
+internal val PageEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+private val PageMotion = tween<IntOffset>(PAGE_MS, easing = PageEasing)
 
 /** 页面正在退出、面板正在收起时，手快多点的一下不能再触发一次。 */
 internal fun Modifier.ignoreTouches(on: Boolean) = if (!on) this else pointerInput(Unit) {

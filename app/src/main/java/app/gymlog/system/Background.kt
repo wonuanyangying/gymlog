@@ -19,7 +19,7 @@ private val FREEZERS = setOf("oneplus", "oppo", "realme", "xiaomi", "vivo", "hua
 private val Context.maker get() = ((if (BuildConfig.DEBUG) Settings.Global.getString(contentResolver, "gymlog_maker") else null) ?: Build.MANUFACTURER).lowercase()
 
 /** 跟着手机走，不跟着用户和备份走。 */
-private val Context.phone get() = getSharedPreferences("phone", Context.MODE_PRIVATE)
+internal val Context.phone get() = getSharedPreferences("phone", Context.MODE_PRIVATE)
 
 /** 离开 app 以后，上一次到点准不准。还没试过是 null。 */
 var Context.backgroundWorks: Boolean?

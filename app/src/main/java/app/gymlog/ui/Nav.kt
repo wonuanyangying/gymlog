@@ -48,6 +48,8 @@ class Nav {
     var stack by mutableStateOf(emptyList<IndexedValue<Page>>())
         private set
     var tab by mutableStateOf(TODAY)
+    /** 离开了今天页：去了别的标签，或者打开了二级页面。 */
+    val away get() = stack.isNotEmpty() || tab != TODAY
     /** 今天页的日历面板开没开。右上角的按钮能开，休息日底部的大按钮也能开。 */
     var calendar by mutableStateOf(false)
     /** 是点了底部的大按钮来挑练什么的，先替他选中最近的一个训练日。 */

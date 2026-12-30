@@ -56,15 +56,15 @@ private class DayVisit(val page: Page?) {
 // 放在页面外面：动作库和说明页盖上来再回来，滚动位置和“撤销”都还在；重新打开一天会换成新的
 private var visit = DayVisit(null)
 
+/** 点了“加训练”又什么都没加就走了，还是休息；不然那天打开是“约 0 分钟”的空训练。 */
+internal fun Store.dropBlank(weekday: Int, today: LocalDate) {
+    if (data.plan.dayOn(weekday)?.isBlank() == true) editPlanIn(today) { it.withoutDay(weekday) }
+}
+
 /** 编辑一天：标题、热身、动作、组数、次数、重量、休息。 */
 @Composable
 fun EditDayPage(store: Store, today: LocalDate, weekday: Int, nav: Nav) = SubPage("编辑${WEEKDAY_NAMES[weekday]}", nav::back) {
-    // 点了“加训练”又什么都没加就走了，还是休息；不然那天打开是“约 0 分钟”的空训练
-    DisposableEffect(nav) {
-        onDispose {
-            if (nav.stack.none { it.value is Page.EditDay } && store.data.plan.dayOn(weekday)?.isBlank() == true) store.editPlanIn(today) { it.withoutDay(weekday) }
-        }
-    }
+    DisposableEffect(nav) { onDispose { if (nav.stack.none { it.value is Page.EditDay }) store.dropBlank(weekday, today) } }
     val state = remember {
         val page = nav.stack.last().value
         if (visit.page !== page) visit = DayVisit(page)
