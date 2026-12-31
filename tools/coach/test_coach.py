@@ -449,7 +449,7 @@ class TestInstall(unittest.TestCase):
             saved = load_config(config)
             self.assertEqual((saved['model_timeouts']['gemini-helium-high'],saved['total_seconds']),(150,420))
 
-    def test_reinstall_raises_old_connection_limit_once(self):
+    def test_reinstall_raises_old_limits_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             etc = Path(tmp)
             user = pwd.getpwuid(os.getuid()).pw_name
@@ -460,6 +460,10 @@ class TestInstall(unittest.TestCase):
                 setup(etc,user,sys.executable,'localhost','')
                 cfg = json.loads(config.read_text())
                 self.assertEqual((cfg['max_connections'],cfg['max_connections_per_ip']),(after,4))
+            for before, after in (({'body_seconds':60},150), ({'body_seconds':90},90), ({'body_seconds':60,'idle_seconds':20},60)):
+                config.write_text(json.dumps(before))
+                setup(etc,user,sys.executable,'localhost','')
+                self.assertEqual(json.loads(config.read_text())['body_seconds'],after)
 
     def test_blank_address_asks_cloud_before_reusing_an_old_ip(self):
         old, new, offline = '203.0.113.10', b'203.0.113.99\n', urllib.error.URLError('offline')
@@ -1150,6 +1154,29 @@ class TestHTTPS(unittest.TestCase):
             s.settimeout(.6)
             self.assertIn(b'503',s.recv(1024))
         self.assertEqual(self.req('GET','/v1/ping')[0],200)
+
+    def slow_upload(self, data, size):
+        s = self.raw()
+        s.sendall(f'POST /v1/looks HTTP/1.1\r\nAuthorization: Bearer {self.token}\r\nContent-Length: {size}\r\n\r\n'.encode()+data)
+        return s
+
+    def test_phone_that_vanished_midway_frees_the_line_but_a_slow_one_gets_time(self):
+        self.cfg.update(body_seconds=6, idle_seconds=.4)
+        obj = upload()
+        data = json.dumps(obj).encode()
+        with self.slow_upload(data[:40], len(data)):
+            eventually(lambda: self.jobs.uploading)
+            start = time.monotonic()
+            self.assertEqual(self.post(upload())[0],202)  # 断线的那条占着位置，没动静了就得让开
+            self.assertLess(time.monotonic()-start,2)
+        obj = upload()
+        data = json.dumps(obj).encode()
+        with self.slow_upload(data[:20], len(data)) as s:
+            for at in range(5):  # 慢，但一直在传，加起来比没动静的时限长得多
+                time.sleep(.2)
+                s.sendall(data[20+at:21+at])
+            s.sendall(data[25:])
+            self.assertIn(b' 202 ',s.recv(1024))
 
     def test_stranger_holding_connections_does_not_lock_the_owner_out(self):
         server = Server(dict(self.cfg, listen='::'), self.secrets, self.jobs)

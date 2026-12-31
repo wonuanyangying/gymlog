@@ -45,6 +45,8 @@ def load_config(path=None, *, installing=False):
             config['total_seconds'] = defaults['total_seconds']
     if installing and 'max_connections_per_ip' not in config and config.get('max_connections') == 8:
         del config['max_connections']  # 没人改过的旧默认值，跟着新版走
+    if installing and 'idle_seconds' not in config and config.get('body_seconds') == 60:
+        del config['body_seconds']
     cfg = dict(defaults, **config)
     models = cfg['models']
     if (not isinstance(models, list) or not models or not all(isinstance(m, str) and m.strip() for m in models)

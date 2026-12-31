@@ -10,5 +10,5 @@
   "total_seconds": 500,
   "min_available_mib": 420, "memory_poll_seconds": 5,
   "result_ttl_seconds": 86400, "max_connections": 32, "max_connections_per_ip": 4,
-  "handshake_seconds": 4, "header_seconds": 5, "body_seconds": 60
+  "handshake_seconds": 4, "header_seconds": 5, "body_seconds": 150, "idle_seconds": 20
 }

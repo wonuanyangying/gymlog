@@ -60,8 +60,8 @@ def upload(raw, mode, directory):
     require(seconds(duration) and duration >= previous)
     return data
 
-def read(conn, n, end):
-    left = end - time.monotonic()
+def read(conn, n, end, idle=float('inf')):
+    left = min(end - time.monotonic(), idle)
     if left <= 0:
         raise TimeoutError()
     conn.settimeout(left)
@@ -70,14 +70,15 @@ def read(conn, n, end):
         raise EOFError()
     return data
 
-def body_chunks(conn, size, end):
+def body_chunks(conn, size, end, idle):
+    # 手机断线时不会打招呼。网慢可以多等，一点动静都没有就让开，它重发的那条还在后面等着。
     while size:
-        chunk = read(conn, min(65536, size), end)
+        chunk = read(conn, min(65536, size), end, idle)
         size -= len(chunk)
         yield chunk
 
-def receive_frames(conn, size, end, mode, directory):
-    chunks = body_chunks(conn, size, end)
+def receive_frames(conn, size, end, idle, mode, directory):
+    chunks = body_chunks(conn, size, end, idle)
     if size <= INLINE_UPLOAD:
         return upload(b''.join(chunks), mode, directory)
     # 大包整份解析。子进程退出后连 Python 留作复用的内存也还给系统。
@@ -205,7 +206,7 @@ class Server(socketserver.ThreadingTCPServer):
                 with tempfile.TemporaryDirectory(dir=self.jobs.work) as tmp:
                     frames = Path(tmp)/'frames'
                     frames.mkdir()
-                    fields = receive_frames(conn, size, end, self.cfg['frame_mode'], frames)
+                    fields = receive_frames(conn, size, end, self.cfg['idle_seconds'], self.cfg['frame_mode'], frames)
                     return 202, self.jobs.submit(fields, frames)
             except RequestError as exc:
                 status = exc.args[0]
