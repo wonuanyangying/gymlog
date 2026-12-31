@@ -48,7 +48,7 @@ fun MeScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ProfileCard(users, nav, switchTo)
-        TotalCard(data, today, trained)
+        TotalCard(data, today, trained) { nav.open(Page.Report()) }
         CalendarCard(store, today, trained, nav)
         WorkedCard(data, today)
         BodyCard(data, editBody) { nav.open(Page.BodyLog(it)) }
@@ -106,7 +106,7 @@ private fun CalendarCard(store: Store, today: LocalDate, trained: Set<LocalDate>
 // ---------- 累计 ----------
 
 @Composable
-private fun TotalCard(data: AppData, today: LocalDate, trained: Set<LocalDate>) = Block {
+private fun TotalCard(data: AppData, today: LocalDate, trained: Set<LocalDate>, openReport: () -> Unit) = Block {
     val week = trained.count { it >= today.monday() && it <= today }
     val weekSeconds = data.durations.filterKeys { it >= today.monday().toString() && it <= today.toString() }.values.sum()
     Text("已经练了", style = Type.body)
@@ -119,6 +119,8 @@ private fun TotalCard(data: AppData, today: LocalDate, trained: Set<LocalDate>) 
         Line(Modifier.padding(vertical = 14.dp))
         WeekBars(today, trained)
     }
+    Line(Modifier.padding(top = 8.dp))
+    Link("看月报、年报", Modifier.fillMaxWidth(), openReport)
 }
 
 /** 最近 8 周每周练了几天，最右边是这周。 */

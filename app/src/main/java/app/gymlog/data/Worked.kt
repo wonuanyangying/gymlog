@@ -72,6 +72,8 @@ class Worked internal constructor(
     /** 只是帮着用了力，没有专门练的。 */
     val side: List<BodyPart> = BodyPart.entries.filter { part -> main.none { it.first == part } && did.any { it.side.any(part.muscles::contains) } }
 
+    internal fun assistingSets(part: BodyPart) = did.filter { it.side.any(part.muscles::contains) }.sumOf { it.sets }
+
     /** 没练到的。 */
     val none: List<BodyPart> = BodyPart.entries.filter { part -> !part.small && part !in side && main.none { it.first == part } }
 
@@ -115,7 +117,7 @@ private val HOW = Regex("[（(](?!(?:静态|动态)?(?:拉伸|放松)[）)])[^�
 private val NOT_LIFTS = Regex("热身(?![组后完])|激活|绕环|环绕|[绕压开转]肩(?!部?推|上推)|过肩$|^滚(?!.*轮)|按摩|筋膜枪|压腿|扩胸运动|腹式呼吸|(?<!登山)跑$|爬台阶")
 
 /** 有氧、拉伸这些不算练部位的，返回是哪一类；练部位的返回 null。 */
-private fun AppData.asideKind(log: ExerciseLog): String? {
+internal fun AppData.asideKind(log: ExerciseLog): String? {
     val known = libraryMove(log.exerciseId, log.name)
     val part = (known ?: ownGuide(log.exerciseId))?.part
     val name = log.name.replace(HOW, "")

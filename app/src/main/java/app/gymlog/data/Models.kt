@@ -196,6 +196,8 @@ data class AppData(
     val backupFailed: Boolean = false,
     /** 存数据时内置计划是第几版。旧数据没有这一项，算 0。 */
     val builtInPlan: Int = 0,
+    /** 看过或关掉的上月报告，按年月记。十二月这一条提醒看年报。 */
+    val seenReportMonth: String? = null,
 ) {
     companion object {
         const val BACKUP_KIND = "gymlog-backup"

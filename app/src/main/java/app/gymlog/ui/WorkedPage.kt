@@ -31,10 +31,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 没练到的地方，圆点用人体模型本来的灰。 */
-private val RestingMuscle = Color(0xFFB4B7BC)
+internal val RestingMuscle = Color(0xFFB4B7BC)
 
 private var loaded: Muscles? = null
-private fun muscles(context: Context): Muscles =
+internal fun muscles(context: Context): Muscles =
     loaded ?: context.assets.open("body3d/muscles.json").bufferedReader().use { Muscles.read(it.readText()) }.also { loaded = it }
 
 /** 从小结、日历点进来，看某一天练了哪里。 */
@@ -91,21 +91,12 @@ fun WorkedCard(data: AppData, today: LocalDate, date: LocalDate? = null) = Block
             // 一天本来就练不全，只有看这周时才说“还没”，不然像今天还欠着
             if (worked.none.isNotEmpty()) Muscle((if (worked.unsure) "可能" else "") + if (weekly && span.current) "还没练到" else "没练到", worked.none.joinToString("、") { it.label.whole() }, RestingMuscle, Type.item)
         }
-        worked.notes().forEach { Hint(it, Modifier.padding(top = 4.dp)) }
+        worked.notes().forEach { Hint(it.wholeUnits(), Modifier.padding(top = 4.dp)) }
     }
 }
 
 /** 换行时不从中间断开，“大臂后侧 2 组”总在一起。 */
 private fun String.whole() = unbroken().toList().joinToString("\u2060")
-
-/** 没画到人体上的，说清是什么、为什么，不然会以为漏了。 */
-private fun Worked.notes(): List<String> = listOfNotNull(
-    "有氧${if (cardioMinutes > 0) " $cardioMinutes 分钟" else ""}没画上去，它主要练心肺。".wholeUnits().takeIf { "有氧" in aside },
-    (aside - "有氧").joinToString("、").ifEmpty { null }?.let { "${it}没画上去，那是活动和放松，不专门练哪个部位。" },
-    unknown.joinToString("、") { "“$it”" }.ifEmpty { null }?.let { "${it}看不出练的是哪里，没画上去。" },
-    guessed.joinToString("、") { "“$it”" }.ifEmpty { null }?.let { "${it}练哪里是猜的，可能不准。" },
-    blank.joinToString("、") { it.monthDay() }.ifEmpty { null }?.let { "${it}只打了卡、没记动作，不知道练了哪里。" },
-)
 
 @Composable
 private fun Arrow(icon: ImageVector, label: String, to: LocalDate?, onGo: (LocalDate) -> Unit) =

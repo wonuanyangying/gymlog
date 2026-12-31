@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.gymlog.data.*
 import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
@@ -63,6 +64,12 @@ fun TodayScreen(
     ) { day, session ->
         // 和表头放在一项里：休息日也要有，自动滚动数的行数也不用变
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val data = store.data
+            remember(data, today) { data.reportNotice(today) }?.let { notice ->
+                ReportNotice(notice.noticeTitle, dismiss = { store.update { it.seenReport(notice, today) } }) {
+                    nav.open(Page.Report(notice.month == null, YearMonth.from(today).minusMonths(1)))
+                }
+            }
             Head(store.data, today, day, session, who, { nav.tab = Nav.ME }, editBody) { nav.calendar = true }
             SupplementCard(store, today) { nav.open(Page.Supplements(store.data.supplements.isEmpty())) }
         }

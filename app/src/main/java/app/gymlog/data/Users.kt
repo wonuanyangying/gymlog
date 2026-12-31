@@ -15,6 +15,9 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class User(val id: Int, val name: String, val avatar: String? = null, val folder: String = "")
 
+private val notInFileNames = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]")
+internal fun String.fileNamePart() = trim().replace(notInFileNames, "").trim('.', ' ')
+
 /** 用户名单。next 是下一个用户的编号，删掉的编号不再用，新用户才不会碰到以前的东西。 */
 @Serializable
 private data class UserList(val current: Int, val users: List<User>, val next: Int)
@@ -98,7 +101,7 @@ class Users(private val root: File, private val open: (dir: File, folder: String
 
     /** 备份的子文件夹用昵称，手机里翻文件时认得出是谁的；重名就加编号，加完还重再加，两个人的备份不能放到一起。 */
     private fun folderFor(name: String, id: Int): String {
-        val plain = name.trim().replace(NOT_IN_FILE_NAMES, "").trim('.', ' ').ifEmpty { "用户$id" }
+        val plain = name.fileNamePart().ifEmpty { "用户$id" }
         return generateSequence(plain) { "$it$id" }.first { folder -> all.none { it.folder.equals(folder, ignoreCase = true) } }
     }
 
@@ -131,7 +134,6 @@ class Users(private val root: File, private val open: (dir: File, folder: String
         private const val LIST = "users.json"
         private const val FOLDER = "users"
         private val OWN_FILES = listOf("gymlog", "avatar-")
-        private val NOT_IN_FILE_NAMES = Regex("[\\\\/:*?\"<>|\\p{Cntrl}]")
 
         private fun dirOf(root: File, id: Int) = if (id == FIRST) root else File(root, "$FOLDER/$id")
 

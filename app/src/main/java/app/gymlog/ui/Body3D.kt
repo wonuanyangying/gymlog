@@ -1,13 +1,17 @@
 package app.gymlog.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
+import android.opengl.EGLDisplay
+import android.opengl.EGLSurface
 import android.opengl.GLES30.*
 import android.os.SystemClock
 import android.util.Log
 import android.view.TextureView
+import androidx.annotation.WorkerThread
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -123,11 +127,14 @@ class Body3DView(
         thread(start = false, name = "body3d") {
             try {
                 render(surface)
-            } catch (e: RuntimeException) {
+            } catch (e: Exception) {
                 Log.w("Body3D", e)
                 post(onFail)
+            } catch (_: OutOfMemoryError) {
+                post(onFail)
+            } finally {
+                surface.release()
             }
-            surface.release()
         }.also { worker = it; it.start() }
     }
 
@@ -157,16 +164,8 @@ class Body3DView(
         return false // 渲染线程收尾后自己释放，不让主线程等
     }
 
-    private fun render(surface: SurfaceTexture) {
-        val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-        EGL14.eglInitialize(display, IntArray(1), 0, IntArray(1), 0)
-        val config = checkNotNull(chooseConfig(display)) { "没有合适的 EGL 配置" }
-        val eglContext = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
-        val window = EGL14.eglCreateWindowSurface(display, config, surface, intArrayOf(EGL14.EGL_NONE), 0)
-        var scene: Scene? = null
-        try {
-            check(EGL14.eglMakeCurrent(display, window, window, eglContext)) { "EGL 错误 ${EGL14.eglGetError()}" }
-            scene = Scene(context, background, gearDark, sides)
+    private fun render(surface: SurfaceTexture) =
+        withBodyScene(context, background, gearDark, sides, window = surface) { scene, display, window ->
             var clock = 0f
             var last = SystemClock.elapsedRealtimeNanos()
             while (worker === Thread.currentThread()) {
@@ -186,28 +185,96 @@ class Body3DView(
                 val left = 16 - (SystemClock.elapsedRealtimeNanos() - now) / 1_000_000
                 if (left > 0) Thread.sleep(left)
             }
-        } finally {
-            // 先删自己建的东西再拆上下文：有的驱动不会跟着上下文一起回收，看一个动作就漏两兆
-            scene?.release()
-            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-            EGL14.eglDestroySurface(display, window)
-            EGL14.eglDestroyContext(display, eglContext)
-            EGL14.eglReleaseThread()
         }
-    }
+}
 
-    private fun chooseConfig(display: android.opengl.EGLDisplay): EGLConfig? {
-        for (samples in intArrayOf(4, 0)) {
-            val attributes = intArrayOf(
-                EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
-                EGL14.EGL_DEPTH_SIZE, 24, EGL14.EGL_STENCIL_SIZE, 8, EGL14.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL14.EGL_SAMPLES, samples, EGL14.EGL_NONE,
-            )
-            val found = arrayOfNulls<EGLConfig>(1)
-            val count = IntArray(1)
-            if (EGL14.eglChooseConfig(display, attributes, 0, found, 0, 1, count, 0) && count[0] > 0) return found[0]
+/** 在后台画动作的第一帧。角度、镜头和实时人体一样，画不出来就让页面改用文字。 */
+@WorkerThread
+fun bodyPicture(
+    context: Context, move: Move, lit: FloatArray, background: FloatArray, gearDark: FloatArray, sides: FloatArray,
+    width: Int, height: Int,
+): Bitmap? {
+    if (width < 1 || height < 1 || width.toLong() * height > Int.MAX_VALUE / 4 ||
+        sides.isEmpty() || lit.size < MAX_GROUPS * 2 || background.size < 3 || gearDark.size < 3) return null
+    return try {
+        withBodyScene(context, background, gearDark, sides, width = width, height = height) { scene, _, _ ->
+            scene.draw(move, lit, 0f, 0f, width, height)
+            val pixels = ByteBuffer.allocateDirect(width * height * 4)
+            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels)
+            check(glGetError() == GL_NO_ERROR) { "人体图没有画完整" }
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+                bitmap.putRgba(pixels, width * 4, 0, 0, width, height, bottomUp = true)
+            }
         }
-        return null
+    } catch (e: Exception) {
+        Log.w("Body3D", "画静态人体失败", e)
+        null
+    } catch (_: OutOfMemoryError) {
+        null
     }
+}
+
+/** GPU 给 R G B A，setPixels 要 A R G B。GL 从底行起，相册长图的缓冲从顶行起，每行末尾还可能有填充。 */
+internal fun Bitmap.putRgba(buffer: ByteBuffer, rowBytes: Int, left: Int, top: Int, width: Int, height: Int, bottomUp: Boolean) {
+    check(rowBytes % 4 == 0 && rowBytes / 4 >= width)
+    val pixels = buffer.order(ByteOrder.BIG_ENDIAN).asIntBuffer()
+    val row = IntArray(width)
+    for (y in 0 until height) {
+        pixels.position(y * (rowBytes / 4))
+        pixels.get(row)
+        for (x in row.indices) row[x] = Integer.rotateRight(row[x], 8)
+        setPixels(row, 0, width, left, top + (if (bottomUp) height - 1 - y else y), width, 1)
+    }
+}
+
+/** 两种画面只差画到哪里。每次单独建上下文，静态图和正在播放的动作各用自己的显存。 */
+private inline fun <T> withBodyScene(
+    context: Context, background: FloatArray, gearDark: FloatArray, sides: FloatArray,
+    window: SurfaceTexture? = null, width: Int = 0, height: Int = 0, draw: (Scene, EGLDisplay, EGLSurface) -> T,
+): T {
+    val previous = EGL14.eglGetCurrentContext()
+    val previousDisplay = EGL14.eglGetCurrentDisplay()
+    val previousDraw = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW)
+    val previousRead = EGL14.eglGetCurrentSurface(EGL14.EGL_READ)
+    var gl = EGL14.EGL_NO_CONTEXT
+    var surface = EGL14.EGL_NO_SURFACE
+    val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+    EGL14.eglInitialize(display, IntArray(1), 0, IntArray(1), 0) // 不用归还：整个 app 共用一个，反复归还再打开反而每次多占一点内存
+    try {
+        val type = if (window == null) EGL14.EGL_PBUFFER_BIT else EGL14.EGL_WINDOW_BIT
+        val config = checkNotNull(chooseConfig(display, type)) { "没有合适的 EGL 配置" }
+        gl = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
+        check(gl != EGL14.EGL_NO_CONTEXT)
+        surface = if (window == null) EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, width, EGL14.EGL_HEIGHT, height, EGL14.EGL_NONE), 0)
+            else EGL14.eglCreateWindowSurface(display, config, window, intArrayOf(EGL14.EGL_NONE), 0)
+        check(surface != EGL14.EGL_NO_SURFACE && EGL14.eglMakeCurrent(display, surface, surface, gl)) { "EGL 错误 ${EGL14.eglGetError()}" }
+        val scene = Scene(context, background, gearDark, sides)
+        try {
+            return draw(scene, display, surface)
+        } finally {
+            scene.release()
+        }
+    } finally {
+        if (previous == EGL14.EGL_NO_CONTEXT) EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+        else EGL14.eglMakeCurrent(previousDisplay, previousDraw, previousRead, previous)
+        if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
+        if (gl != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, gl)
+        if (previous == EGL14.EGL_NO_CONTEXT) EGL14.eglReleaseThread()
+    }
+}
+
+private fun chooseConfig(display: EGLDisplay, type: Int): EGLConfig? {
+    for (samples in intArrayOf(4, 0)) {
+        val attributes = intArrayOf(
+            EGL14.EGL_SURFACE_TYPE, type, EGL14.EGL_RENDERABLE_TYPE, 0x40,
+            EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+            EGL14.EGL_DEPTH_SIZE, 24, EGL14.EGL_STENCIL_SIZE, 8, EGL14.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL14.EGL_SAMPLES, samples, EGL14.EGL_NONE,
+        )
+        val found = arrayOfNulls<EGLConfig>(1)
+        val count = IntArray(1)
+        if (EGL14.eglChooseConfig(display, attributes, 0, found, 0, 1, count, 0) && count[0] > 0) return found[0]
+    }
+    return null
 }
 
 private const val REDRAW_FRAMES = 3

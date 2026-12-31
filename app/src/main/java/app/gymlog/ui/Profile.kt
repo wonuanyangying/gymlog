@@ -75,7 +75,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 圆头像。没设过图的，写昵称的第一个字。 */
 @Composable
-private fun Avatar(name: String, picture: ImageBitmap?, size: Dp, modifier: Modifier = Modifier) {
+internal fun Avatar(name: String, picture: ImageBitmap?, size: Dp, modifier: Modifier = Modifier) {
     val colors = MiuixTheme.colorScheme
     Box(modifier.size(size).clip(CircleShape).background(colors.tertiaryContainer), contentAlignment = Alignment.Center) {
         if (picture != null) Image(picture, null, Modifier.fillMaxSize())
@@ -93,7 +93,7 @@ private fun String.initial(): String = trim().let { name ->
 }
 
 @Composable
-private fun Users.rememberAvatar(user: User): ImageBitmap? = avatarFile(user).let { file -> remember(file) { file?.let(::readAvatar)?.asImageBitmap() } }
+internal fun Users.rememberAvatar(user: User): ImageBitmap? = avatarFile(user).let { file -> remember(file) { file?.let(::readAvatar)?.asImageBitmap() } }
 
 private fun readAvatar(file: File): Bitmap? = BitmapFactory.decodeFile(file.path)
 

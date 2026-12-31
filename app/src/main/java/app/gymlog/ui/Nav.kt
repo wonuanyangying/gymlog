@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import app.gymlog.data.Exercise
 import app.gymlog.data.Plan
 import java.time.LocalDate
+import java.time.YearMonth
 
 /** 盖在三个主页面上面的二级页面。 */
 sealed interface Page {
@@ -25,6 +26,7 @@ sealed interface Page {
     data class Past(val date: LocalDate) : Page
     /** 某一天练了哪里，那一周的也能看。 */
     data class Worked(val date: LocalDate) : Page
+    data class Report(val yearly: Boolean = false, val at: YearMonth? = null) : Page
     /** 改自己的头像和昵称；adding 时是加一个用户。 */
     data class Profile(val adding: Boolean) : Page
     /** 管理补剂。adding 是一进来就加一种。 */
