@@ -65,14 +65,14 @@ fun TodayScreen(
         // 和表头放在一项里：休息日也要有，自动滚动数的行数也不用变
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val data = store.data
+            if (LocalCoach.current != null) data.looks.news(System.currentTimeMillis()).forEach { look ->
+                Notice(look.news, trailing = { PageButton("去看") { nav.open(if (look.state == LookState.DONE) Page.Look(look.id) else Page.Looks(look.exerciseId)) } }) {
+                    Link("知道了") { store.replaceLook(look, look.copy(read = true)) }
+                }
+            }
             remember(data, today) { data.reportNotice(today) }?.let { notice ->
                 Notice(notice.noticeTitle, trailing = { PageButton("去看") { nav.open(Page.Report(notice.month == null, YearMonth.from(today).minusMonths(1))) } }) {
                     Link("不看了") { store.update { it.seenReport(notice, today) } }
-                }
-            }
-            if (LocalCoach.current != null) store.data.looks.firstOrNull { it.state == LookState.DONE && !it.read }?.let { look ->
-                Notice("AI 看完了你的${look.move}", trailing = { PageButton("去看") { nav.open(Page.Look(look.id)) } }) {
-                    Link("知道了") { store.replaceLook(look, look.copy(read = true)) }
                 }
             }
             Head(store.data, today, day, session, who, { nav.tab = Nav.ME }, editBody) { nav.calendar = true }

@@ -158,6 +158,8 @@ private fun UserApp(users: Users, store: Store, today: LocalDate, openedAt: Long
         covered?.let { store.dropBlank(it.weekday, today) }
     }
 
+    LookNews(store, nav)
+
     if (askTimer) ForgottenTimerSheet(store, today) { askTimer = false }
     editing?.let { BodySheet(store, today, it) { editing = null } }
     backup?.let { data ->

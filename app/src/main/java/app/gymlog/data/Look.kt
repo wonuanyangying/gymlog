@@ -36,17 +36,18 @@ data class Look(
 ) {
     val polling get() = state == LookState.WAITING || state == LookState.LOOKING
     val needsFrames get() = polling || state == LookState.SENDING || retryable
-    fun failed(why: String, retry: Boolean = false) = copy(state = LookState.FAILED, error = why, retryable = retry)
-    fun retry() = copy(state = LookState.SENDING, error = "", retryable = false)
+    fun failed(why: String, retry: Boolean = false) = copy(state = LookState.FAILED, error = why, retryable = retry, read = false)
+    fun retry() = copy(state = LookState.SENDING, error = "", retryable = false, read = false)
 
-    /** 手机上可能还写着“正在发送”，但上一次的发送已经跟着进程一起停了。 */
-    fun onForeground(now: Long, sending: Boolean): Look = when {
-        needsFrames && sentAt <= now - LOOK_DAY_MS -> failed("已经过了 24 小时。选一段视频重新发吧。")
-        state == LookState.SENDING && !sending -> failed("上次发送中断了，可以接着发。", retry = true)
-        else -> this
-    }
+    /** 截下来的画面最多留一天，过了就不能再发。 */
+    fun onForeground(now: Long): Look =
+        if (needsFrames && sentAt <= now - LOOK_DAY_MS) failed("已经过了 24 小时。选一段视频重新发吧。") else this
 
-    fun onPollError(status: Int, why: String) = if (status == 404) failed(why) else copy(error = why)
+    fun onPollError(status: Int, why: String) = if (status == 404) failed(why, retry = true) else copy(error = why)
+
+    /** 他还不知道的结果：看完了没点开，或者没看成。隔了一天的失败不再提。 */
+    fun isNews(now: Long) = !read && (state == LookState.DONE || state == LookState.FAILED && sentAt > now - LOOK_DAY_MS)
+    val news get() = if (state == LookState.DONE) "AI 看完了你的$move" else "${move}那段没看成：$error"
 
     /** 只认问的那一个编号，迟来的答复不能改掉另一条记录。 */
     fun withReply(reply: JsonObject): Look {
@@ -54,14 +55,18 @@ data class Look(
         return when (reply.string("state")) {
             "waiting" -> copy(state = LookState.WAITING, error = "", ahead = (reply["ahead"] as? JsonPrimitive)?.intOrNull?.coerceAtLeast(0) ?: 0)
             "looking" -> copy(state = LookState.LOOKING, error = "", ahead = 0)
-            "failed" -> failed(reply.string("error").ifBlank { "这段没看成，换个角度再拍一次吧。" })
+            // 额度用完、超时这些不怪视频，画面留着，过会儿还能再发
+            "failed" -> failed(reply.string("error").ifBlank { "这段没看成，换个角度再拍一次吧。" }, retry = true)
             "done" -> (reply["result"] as? JsonObject)?.let {
                 copy(state = LookState.DONE, result = readLookResult(it, frameCount), read = false, error = "")
-            } ?: failed("AI 没有传回结论，请重新发一段。")
+            } ?: failed("AI 没有传回结论，再发一次试试。", retry = true)
             else -> this
         }
     }
 }
+
+/** 今天页上先说看完的，再说没看成的。最多两条，别把今天要练的挤下去。 */
+fun List<Look>.news(now: Long): List<Look> = filter { it.isNews(now) }.sortedBy { it.state != LookState.DONE }.take(2)
 
 @Serializable
 data class LookFix(

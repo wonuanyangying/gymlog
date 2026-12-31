@@ -55,6 +55,13 @@ class LookFiles(private val userDir: File) {
         File(deletes, id).writeSafely(byteArrayOf())
     }
 
+    /** 动手前记一笔，好好停下就擦掉。连着两次没擦，多半是一处理这段就崩，不能一打开又自动处理。 */
+    private fun started(id: String) = File(directory(id), "started")
+    private fun starts(id: String) = runCatching { started(id).readText().toInt() }.getOrDefault(0)
+    fun start(id: String) { val n = starts(id) + 1; runCatching { started(id).writeText("$n") } }
+    fun stop(id: String) { started(id).delete() }
+    fun keepsCrashing(id: String) = starts(id) >= 2
+
     fun owed() = deletes.list().orEmpty().filter(::isLookId)
     fun deleted(id: String) { if (isLookId(id)) File(deletes, id).delete() }
 

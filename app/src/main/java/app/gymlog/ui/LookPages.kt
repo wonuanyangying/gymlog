@@ -64,6 +64,23 @@ internal fun WithCoach(store: Store, content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalCoach provides work, content = content)
 }
 
+/** 出结果的那一刻说一声。这时他多半在练，今天页滚在中间，看不见最上面的提醒。 */
+@Composable
+internal fun LookNews(store: Store, nav: Nav) {
+    if (LocalCoach.current == null) return
+    val context = LocalContext.current
+    val news = store.data.looks.filter { it.isNews(System.currentTimeMillis()) }
+    // 刚打开就有的那几条，今天页上已经写着，不用再弹
+    val told = remember { news.mapTo(HashSet()) { it.id } }
+    LaunchedEffect(news.map { it.id }) {
+        val page = nav.stack.lastOrNull()?.value
+        val fresh = news.filter { it.id !in told && page != Page.Looks(it.exerciseId) && page != Page.Look(it.id) }
+        told.clear()
+        news.mapTo(told) { it.id }
+        fresh.firstOrNull()?.let { context.toast(if (it.state == LookState.DONE) "${it.news}，在今天页最上面" else "${it.move}那段没看成，原因在今天页最上面") }
+    }
+}
+
 internal fun lookSeconds(ms: Long) = (ms / 1000.0).roundToLong()
 
 internal fun String.lookDate(today: LocalDate): String {
@@ -80,6 +97,9 @@ fun LooksPage(store: Store, today: LocalDate, exerciseId: String, nav: Nav) {
     val active = records.filter { it.state == LookState.SENDING || it.polling }
     val scroll = rememberScrollState()
     LaunchedEffect(active.firstOrNull()?.id) { if (active.isNotEmpty()) scroll.scrollTo(0) }
+    val failed = records.filter { it.state == LookState.FAILED }
+    // 在这里看到了，今天页就不用再说
+    LaunchedEffect(failed) { failed.filter { !it.read }.forEach { store.replaceLook(it, it.copy(read = true)) } }
     var deleting by remember { mutableStateOf<ExerciseLook?>(null) }
     SubPage("让 AI 看看我的动作", nav::back) {
         Column(Modifier.verticalScroll(scroll).padding(horizontal = Margin).padding(bottom = 24.dp),
@@ -94,15 +114,18 @@ fun LooksPage(store: Store, today: LocalDate, exerciseId: String, nav: Nav) {
             }
             active.forEach { look -> key(look.id) {
                 if (look.state == LookState.SENDING) {
-                    val n = work.progress[look.id] ?: 0
-                    val title = when {
-                        n >= 0 -> "正在截画面 $n/${look.frameCount}"
-                        n == LookWork.PREPARING -> "正在整理画面"
-                        else -> "正在发送"
-                    }
-                    Section(title) {
+                    val n = work.progress[look.id] ?: LookWork.PREPARING
+                    if (n == LookWork.QUEUED) Section("排队中") {
+                        Text("前一段还在看，看完就发这段。可以先回去练。", style = Type.body)
+                        Link("不看了") { deleting = look }
+                    } else Section(when (n) {
+                        LookWork.PREPARING -> "正在整理画面"
+                        LookWork.POSTING -> "正在发送"
+                        else -> "正在截画面 $n/${look.frameCount}"
+                    }) {
                         val progress = if (n >= 0) (n.toFloat() / look.frameCount.coerceAtLeast(1)).coerceIn(0f, 1f) else null
                         LinearProgressIndicator(if (progress == null) Modifier.progressSemantics() else Modifier.progressSemantics(progress), progress)
+                        Link("不看了") { deleting = look }
                     }
                 } else Section("AI 正在看") {
                     Text("一般要一到三分钟。可以先回去练，看完会告诉你。", style = Type.body)
@@ -111,12 +134,11 @@ fun LooksPage(store: Store, today: LocalDate, exerciseId: String, nav: Nav) {
                     Link("不看了") { deleting = look }
                 }
             } }
-            records.filter { it.state == LookState.FAILED }.forEach { look -> key(look.id) {
+            failed.forEach { look -> key(look.id) {
                 Section(look.date.lookDate(today)) {
                     Text(look.error, style = Type.body)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (look.retryable && look.id !in work.progress) SecondaryButton("再发一次") { work.retry(look) }
-                        if (look.retryable && look.id in work.progress) Hint("正在结束上次发送")
+                        if (look.retryable) SecondaryButton("再发一次") { work.retry(look) }
                         Link("删除记录") { deleting = look }
                     }
                 }
@@ -140,7 +162,7 @@ fun LooksPage(store: Store, today: LocalDate, exerciseId: String, nav: Nav) {
         }
     }
     deleting?.let { look ->
-        Confirm(if (look.polling) "不看这段了？" else "删除这条记录？", "这次的记录和截下来的画面会一起删除。", "确认删除", { deleting = null }) {
+        Confirm(if (look.state == LookState.SENDING || look.polling) "不看这段了？" else "删除这条记录？", "这次的记录和截下来的画面会一起删除。", "确认删除", { deleting = null }) {
             deleting = null
             store.removeLook(look.id)
         }

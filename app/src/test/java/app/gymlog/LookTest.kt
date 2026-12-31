@@ -198,15 +198,13 @@ class LookTest {
         assertEquals("两次都稳", clean.summary)
     }
 
-    @Test fun `重开识别中断_原编号再发_等候到完成或失败`() {
-        assertSame(look, look.onForeground(start + 1, true))
-        val stopped = look.onForeground(start + 1, false)
-        assertEquals(LookState.FAILED, stopped.state)
-        assertTrue(stopped.retryable)
-        assertEquals(look, stopped.retry())
+    @Test fun `没发完的回来仍算正在发_原编号再发_等候到完成或失败`() {
+        assertSame(look, look.onForeground(start + 1))
+        val stopped = look.failed("断线", true)
+        assertEquals(look, stopped.copy(read = true).retry())
         val waiting = stopped.retry().withReply(reply("waiting"))
         assertTrue(waiting.polling)
-        assertSame(waiting, waiting.onForeground(start + 9, false))
+        assertSame(waiting, waiting.onForeground(start + 9))
         val seeing = waiting.withReply(reply("looking"))
         assertEquals(LookState.LOOKING, seeing.state)
         assertEquals(seeing, seeing.withReply(json("""{"id":"different","state":"done"}""")))
@@ -214,9 +212,13 @@ class LookTest {
         assertEquals(LookState.DONE, finished.state)
         assertFalse(finished.read || finished.needsFrames || finished.polling)
         assertSame(finished, finished.withReply(reply("waiting")))
-        assertSame(finished, finished.onForeground(start + LOOK_DAY_MS, false))
+        assertSame(finished, finished.onForeground(start + LOOK_DAY_MS))
+        // 不怪视频的失败，画面留着还能再发
+        for (failed in listOf(seeing.withReply(reply("failed", ""","error":"额度用完"""")), seeing.withReply(reply("done")), seeing.onPollError(404, "机器上没有了"))) {
+            assertEquals(LookState.FAILED, failed.state)
+            assertTrue(failed.retryable && failed.needsFrames && failed.error.isNotBlank())
+        }
         assertEquals("额度用完", seeing.withReply(reply("failed", ""","error":"额度用完"""")).error)
-        assertEquals(LookState.FAILED, seeing.withReply(reply("done")).state)
     }
 
     @Test fun `排队时断网仍接着等_重新连上清提示_只有找不到记录才停止`() {
@@ -233,13 +235,43 @@ class LookTest {
 
     @Test fun `在前台跨过二十四小时和隔天重开都过期`() {
         for (old in listOf(look, look.withReply(reply("waiting")), look.withReply(reply("looking")), look.failed("断线", true))) {
-            val before = old.onForeground(start + LOOK_DAY_MS - 1, true)
+            val before = old.onForeground(start + LOOK_DAY_MS - 1)
             assertSame(old, before)
-            val expired = old.onForeground(start + LOOK_DAY_MS, false)
+            val expired = old.onForeground(start + LOOK_DAY_MS)
             assertEquals(LookState.FAILED, expired.state)
             assertFalse(expired.retryable)
             assertTrue("24" in expired.error)
         }
+    }
+
+    @Test fun `今天页先说看完的_再说没看成的_最多两条_说过和隔天的不提`() {
+        fun row(state: LookState, move: String, error: String = "", read: Boolean = false, sentAt: Long = start) =
+            Look(UUID.randomUUID().toString(), look.date, "id-$move", move, sentAt, state = state, error = error, read = read)
+        val failed = row(LookState.FAILED, "动作甲", "额度用完了")
+        val done = row(LookState.DONE, "动作乙")
+        val rows = listOf(row(LookState.LOOKING, "在看的"), failed, row(LookState.DONE, "看过的", read = true), row(LookState.FAILED, "说过的", read = true),
+            row(LookState.FAILED, "昨天的", sentAt = start - LOOK_DAY_MS), done)
+        assertEquals(listOf("AI 看完了你的动作乙", "动作甲那段没看成：额度用完了"), rows.news(start).map { it.news })
+        assertEquals(listOf(done, done), listOf(failed, done, done, done).news(start))
+        assertTrue(listOf(failed).news(start + LOOK_DAY_MS).isEmpty())
+        assertTrue(row(LookState.DONE, "很久没点开").isNews(start + 9 * LOOK_DAY_MS))
+        // 再发一次又没成，要再说一遍
+        assertTrue(failed.copy(read = true).retry().failed("又断了", true).isNews(start))
+    }
+
+    @Test fun `一处理就崩的那段_第三次打开不再自动处理_好好停下的不算`() {
+        val files = openUsers().store.also { savePictures(it, look) }.lookFiles
+        repeat(5) { files.start(look.id); files.stop(look.id) }
+        assertFalse(files.keepsCrashing(look.id))
+        files.start(look.id)
+        assertFalse(files.keepsCrashing(look.id))
+        files.start(look.id)
+        assertTrue(files.keepsCrashing(look.id))
+        files.stop(look.id)
+        assertFalse(files.keepsCrashing(look.id))
+        files.remove(look.id)
+        files.start(look.id) // 记录已经删掉，不能把目录建回来，也不能崩
+        assertFalse(files.directory(look.id).exists())
     }
 
     /** 旧版用同一个忽略陌生字段的读取器，读计划、打卡、补剂时能跨过整段新内容。 */
