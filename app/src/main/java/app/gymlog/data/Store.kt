@@ -60,8 +60,8 @@ class Store(
     fun restore(backup: AppData) = update { now ->
         // 计时和备份状态是这台手机自己的，不跟着备份走
         backup.upgraded().copy(looks = backup.looks.filter { isLookId(it.id) }.distinctBy { it.id }.map {
-            if (it.needsFrames) it.failed("备份里只有文字。想再看一次，请重新选视频。") else it
-        }, autoBackup = now.autoBackup, lastBackup = now.lastBackup, backupFailed = now.backupFailed, timer = now.timer, cardio = null)
+            if (it.needsFrames) it.failed("备份里只有文字。想再看一次，请重新发。") else it
+        }, autoAdvice = now.autoAdvice, autoBackup = now.autoBackup, lastBackup = now.lastBackup, backupFailed = now.backupFailed, timer = now.timer, cardio = null)
     }.also { if (it) lookFiles.clear() }
 
     /** 备份里一共练过几天，按恢复以后的算。 */
@@ -69,7 +69,16 @@ class Store(
 
     fun reset() = update { blank() }.also { if (it) lookFiles.clear() }
 
-    fun removeLook(id: String) = update { d -> d.copy(looks = d.looks.filterNot { it.id == id }) }
+    fun removeLook(id: String) = update { d ->
+        val gone = d.looks.find { it.id == id }
+        val left = d.copy(looks = d.looks.filterNot { it.id == id })
+        when {
+            gone?.body != null -> left.recorded(d)
+            // 不要的那份也算出过。不然马上又来提醒，开了自动的会立刻再出一份
+            gone?.kind == LookKind.ADVICE -> left.copy(adviceSkipped = maxOf(d.adviceSkipped.orEmpty(), gone.date))
+            else -> left
+        }
+    }
         .also { if (it) lookFiles.remove(id) }
 
     fun hasLook(look: Look) = !closed && data.looks.any { it === look }
@@ -77,7 +86,12 @@ class Store(
     /** 等网络答复时用户可能已经清空、恢复或删了这条，只改当初发问的那一条。 */
     fun replaceLook(old: Look, next: Look): Boolean {
         if (!hasLook(old)) return false
-        return update { d -> d.copy(looks = d.looks.map { if (it === old) next else it }) }
+        val twin = if (old.body == null) data.sameSheet(next) else null
+        val kept = if (twin == null) next else next.copy(body = next.body!!.keeping(twin.body!!))
+        return update { d ->
+            val changed = d.copy(looks = d.looks.mapNotNull { if (it === old) kept else it.takeIf { it !== twin } })
+            if (kept.body != old.body) changed.recorded(d, old.body, kept) else changed
+        }.also { if (it && twin != null) lookFiles.remove(twin.id) }
     }
 
     private fun blank() = AppData(plan = defaultPlan(), builtInPlan = BUILT_IN_PLAN, supplements = if (folder.isEmpty()) FIRST_SUPPLEMENTS else emptyList())

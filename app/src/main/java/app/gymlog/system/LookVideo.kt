@@ -110,7 +110,59 @@ suspend fun captureClip(context: Context, files: LookFiles, look: Look, progress
 
 class PreparedLook(val crop: LookCrop?, val body: JsonObject)
 
-suspend fun prepareLook(files: LookFiles, look: Look, grids: Boolean = USE_GRIDS): PreparedLook {
+suspend fun prepareLook(files: LookFiles, look: Look, grids: Boolean = USE_GRIDS): PreparedLook = when (look.kind) {
+    LookKind.MOVE -> prepareMove(files, look, grids)
+    LookKind.BODY -> PreparedLook(null, bodyRequest(look, files.frame(look.id, 0).sheetPictures().mapIndexed { i, jpg -> LookFrame(i.toDouble(), Base64.getEncoder().encodeToString(jpg)) }))
+    LookKind.ADVICE -> PreparedLook(null, adviceRequest(look, files.guide(look.id).readText()))
+}
+
+/** 体测单照片存这么大，切成两半发时，小字还能比整张里大出三分之一。 */
+const val SHEET_PHOTO = 2700
+/** 考过：长边 2000 比 1400 少读错。 */
+private const val SHEET_SENT = 2000
+
+/** 选好的照片：转正、缩到合适大小。 */
+fun readPhoto(context: Context, uri: Uri): Bitmap = try {
+    if (Build.VERSION.SDK_INT >= 28) ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+        val scale = SHEET_PHOTO.toDouble() / maxOf(info.size.width, info.size.height)
+        if (scale < 1) decoder.setTargetSize((info.size.width * scale).roundToInt().coerceAtLeast(1), (info.size.height * scale).roundToInt().coerceAtLeast(1))
+        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+    } else oldPhoto(context, uri)
+} catch (_: IOException) {
+    throw VideoProblem("这张照片读不了，换一张试试。")
+} catch (_: RuntimeException) {
+    throw VideoProblem("这张照片读不了，换一张试试。")
+}
+
+/** 安卓 8 没有会自己转正的读图方法。 */
+private fun oldPhoto(context: Context, uri: Uri): Bitmap {
+    fun <T> open(read: (java.io.InputStream) -> T) = context.contentResolver.openInputStream(uri)?.use(read) ?: throw IOException()
+    val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { o -> open { BitmapFactory.decodeStream(it, null, o) } }
+    val sample = generateSequence(1) { it * 2 }.first { maxOf(size.outWidth, size.outHeight) / (it * 2) < SHEET_PHOTO }
+    val photo = open { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) } ?: throw IOException()
+    val turn = when (open { android.media.ExifInterface(it).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, 0) }) { 3 -> 180f; 6 -> 90f; 8 -> 270f; else -> 0f }
+    return if (turn == 0f) photo else Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, Matrix().apply { postRotate(turn) }, true)
+}
+
+/** 整张一份，沿长边切开的两半各一份，中间重叠一截，免得正好切在一行字上。横着拍就切成左右两半。 */
+private fun File.sheetPictures(): List<ByteArray> {
+    val photo = readLookBitmap() ?: throw VideoProblem("这张照片读不了，请重新选一张。")
+    try {
+        val w = photo.width
+        val h = photo.height
+        val tall = h >= w
+        val long = maxOf(w, h)
+        val half = (long * 11 / 20).coerceAtLeast(1)
+        return listOf(0 to long, 0 to half, long - half to half).map { (from, size) ->
+            val part = if (tall) Bitmap.createBitmap(photo, 0, from, w, size) else Bitmap.createBitmap(photo, from, 0, size, h)
+            val scale = minOf(1.0, SHEET_SENT.toDouble() / maxOf(part.width, part.height))
+            val small = Bitmap.createScaledBitmap(part, (part.width * scale).roundToInt().coerceAtLeast(1), (part.height * scale).roundToInt().coerceAtLeast(1), true)
+            try { small.jpeg(MAX_LOOK_JPEG_BYTES) } finally { if (small !== part && small !== photo) small.recycle(); if (part !== photo) part.recycle() }
+        }
+    } finally { photo.recycle() }
+}
+
+private suspend fun prepareMove(files: LookFiles, look: Look, grids: Boolean): PreparedLook {
     if (look.frameCount !in 1..MAX_FRAMES) throw VideoProblem(UNREADABLE)
     val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     files.frame(look.id, 0).readLookBitmap(info)

@@ -21,7 +21,7 @@ fun AppData.seenReport(period: Period, today: LocalDate): AppData =
     if (reportNotice(today) == period) copy(seenReportMonth = YearMonth.from(today).minusMonths(1).toString()) else this
 
 val Period.label: String get() = "$year 年" + (month?.let { " $it 月" } ?: "")
-val Period.noticeTitle: String get() = (month?.let { "$it 月" } ?: "$year 年") + "的报告出来了"
+val Period.noticeTitle: String get() = month?.let { "$it 月的月报出来了" } ?: "$year 年的年报出来了"
 
 fun Period.albumFileName(user: User): String {
     val suffix = if (user.id == Users.FIRST) "" else " " + user.name.fileNamePart().ifBlank { user.id.toString() }

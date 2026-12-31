@@ -74,7 +74,7 @@ private fun checkBackup(data: AppData) {
     val exercises = days.flatMap { it.exercises } + data.sessions.flatMap { it.extra + it.swaps.values }
     require(days.all { it.weekday in 0..6 } && exercises.all { it.reps.isNotEmpty() })
     (data.sessions.map { it.date } + data.marks + data.weights.map { it.date } + data.waists.map { it.date } + data.durations.keys + data.taken.keys +
-        listOfNotNull(data.plan.cycleStart, data.previousPlan?.cycleStart)).forEach(LocalDate::parse)
+        data.looks.flatMap { listOfNotNull(it.date, it.body?.date) } + listOfNotNull(data.plan.cycleStart, data.previousPlan?.cycleStart, data.adviceSkipped)).forEach(LocalDate::parse)
 }
 
 /** 解析不了就返回 null：说明里也会有 {加油} 这样的大括号。最外层直接是一列训练日的，补上 days。 */

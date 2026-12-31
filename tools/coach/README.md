@@ -50,7 +50,7 @@
 "kinds": {"body": {"models": ["gemini-helium-medium", "gemini-helium-high"], "model_timeouts": {"gemini-helium-medium": 150}, "total_seconds": 400}}
 ```
 
-提示词在 `prompts.py`，要 AI 交哪些字段写在 `schema.json`、`body.json`、`advice.json`。其中 `measures`、`checks` 这类是让它打草稿的，不保存，也不给手机。这几份文件里的字数、条数要比提示词里说的宽：agy 会照着数，超一点就让模型整份重写，一直写到超时。多出来的由服务截掉。健身报告的材料从标准输入交给 agy：Linux 上一个参数最多 128 KiB，四万字可能放不下。
+提示词在 `prompts.py`，要 AI 交哪些字段写在 `schema.json`、`body.json`、`advice.json`。其中 `measures`、`checks` 这类是让它打草稿的，不保存，也不给手机。这几份文件里的字数要比提示词里说的宽，条数和提示词一样：agy 会照着数，超一点就让模型整份重写，一直写到超时。多出来的由服务截掉。健身报告的材料从标准输入交给 agy：Linux 上一个参数最多 128 KiB，四万字可能放不下。
 
 **目标云机器实测**，一次 agy 分析用时 **24 秒**，最高占 **343 MB**。另一次 Claude 额度用完，服务自动换到 `gemini-helium-high`，**120 秒**后给出正确结论。可用内存达到 420 MiB 才开工，一次看一份，最多再排三份。服务和子进程合计上限为 448 MiB、半个 CPU 核。
 

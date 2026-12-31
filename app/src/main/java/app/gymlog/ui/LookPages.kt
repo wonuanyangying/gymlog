@@ -58,9 +58,11 @@ internal fun WithCoach(store: Store, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     val work = remember(store) { LookWork(app, store, coach, scope) }
     LifecycleStartEffect(work) {
-        val polling = scope.launch { work.watch() }
-        onStopOrDispose { polling.cancel(); work.leaveForeground() }
+        work.enterForeground(scope)
+        onStopOrDispose { work.leaveForeground() }
     }
+    // 整个界面没了，活也停了，别留着服务空转
+    DisposableEffect(work) { onDispose { LookService.stop(app) } }
     CompositionLocalProvider(LocalCoach provides work, content = content)
 }
 
@@ -72,14 +74,19 @@ internal fun LookNews(store: Store, nav: Nav) {
     val news = store.data.looks.filter { it.isNews(System.currentTimeMillis()) }
     // 刚打开就有的那几条，今天页上已经写着，不用再弹
     val told = remember { news.mapTo(HashSet()) { it.id } }
-    LaunchedEffect(news.map { it.id }) {
+    LifecycleStartEffect(news.map { it.id }) {
         val page = nav.stack.lastOrNull()?.value
-        val fresh = news.filter { it.id !in told && page != Page.Looks(it.exerciseId) && page != Page.Look(it.id) }
+        val fresh = news.filter { it.id !in told && page != it.page && page != it.listPage }
         told.clear()
         news.mapTo(told) { it.id }
-        fresh.firstOrNull()?.let { context.toast(if (it.state == LookState.DONE) "${it.news}，在今天页最上面" else "${it.move}那段没看成，原因在今天页最上面") }
+        fresh.firstOrNull()?.let { context.toast(if (it.state == LookState.DONE) "${store.data.newsText(it)}，在今天页最上面" else "${it.news.substringBefore("：")}，原因在今天页最上面") }
+        onStopOrDispose { }
     }
 }
+
+/** 结果在哪一页，和同一类的都列在哪一页。 */
+internal val ExerciseLook.page: Page get() = when (kind) { LookKind.MOVE -> Page.Look(id); LookKind.BODY -> Page.BodyTest(id); LookKind.ADVICE -> Page.Advice(id) }
+internal val ExerciseLook.listPage: Page get() = when (kind) { LookKind.MOVE -> Page.Looks(exerciseId); LookKind.BODY -> Page.BodyTests; LookKind.ADVICE -> Page.Advices }
 
 internal fun lookSeconds(ms: Long) = (ms / 1000.0).roundToLong()
 
@@ -88,18 +95,95 @@ internal fun String.lookDate(today: LocalDate): String {
     return when (day) { today -> "今天"; today.minusDays(1) -> "昨天"; else -> day.monthDay() }
 }
 
+/** 等结果、没成时说的话。动作、体测单、健身报告共用一套界面，只有话不一样。[unit] 是“前面还有 2 段”的“段”，[quit] 是半路不要了点的那个，[stop] 是点了以后问的，[deleted] 说删掉以后会怎样，[failed] 是没成的那块的标题，空着就用日期。 */
+private class LookWords(val preparing: String, val queued: String, val looking: String, val wait: String, val unit: String, val quit: String, val stop: String, val deleted: String, val failed: String? = null)
+
+private val LookKind.words get() = when (this) {
+    LookKind.MOVE -> LookWords(
+        "正在整理画面", "前一段还在看，看完就发这段。可以先回去练。", "AI 正在看", "一般要一到三分钟。可以先回去练，看完会告诉你。", "段",
+        "不看了", "不看这段了？", "这次的记录和截下来的画面会一起删除。",
+    )
+    LookKind.BODY -> LookWords(
+        "正在整理照片", "前一份还没好，好了就发这张。可以先去忙别的。", "AI 正在读数", "一般不到一分钟。可以先去忙别的，读好会告诉你。", "份",
+        "不读了", "不读这张了？", "这次的记录会删掉，相册里的照片还在。", "没读成",
+    )
+    LookKind.ADVICE -> LookWords(
+        "正在整理材料", "前一份还没好，好了就写这份。可以先去忙别的。", "AI 正在写", "一般一两分钟。可以先去忙别的，写好会告诉你。", "份",
+        "不写了", "不写这份了？", "这次的记录会删掉。想要的时候可以再出，不然过四周再提醒你。", "没写成",
+    )
+}
+
+/** 正在办的和没办成的，一条一块，排着队的在正在看的下面。[onDelete] 是半路不要了，或者点了“删除记录”，先问一句再删，见 [ConfirmDelete]。 */
+@Composable
+internal fun PendingLooks(store: Store, work: LookWork, looks: List<ExerciseLook>, today: LocalDate, onDelete: (ExerciseLook) -> Unit) {
+    looks.filter { it.busy }.sortedBy { it.state == LookState.SENDING }.forEach { look -> key(look.id) { BusyLook(look, work.progress[look.id]) { onDelete(look) } } }
+    val failed = looks.filter { it.state == LookState.FAILED }
+    // 在这里看到了，今天页就不用再说。锁着屏时页面也会重画，那不算看到
+    LifecycleStartEffect(failed) {
+        failed.filter { !it.read }.forEach { store.replaceLook(it, it.copy(read = true)) }
+        onStopOrDispose { }
+    }
+    failed.forEach { look -> key(look.id) {
+        val date = look.date.lookDate(today)
+        val title = look.kind.words.failed
+        Section(title ?: date) {
+            if (title != null) Hint(date)
+            Text(look.error, style = Type.body)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (look.retryable) SecondaryButton("再发一次") { work.retry(look) }
+                Link("删除记录") { onDelete(look) }
+            }
+        }
+    } }
+}
+
+/** 刚出的结果，还没点开过。人就在这一页等着的话，不能只是悄悄多出一行。 */
+@Composable
+internal fun FreshLooks(data: AppData, looks: List<ExerciseLook>, nav: Nav) = looks.filter { it.state == LookState.DONE && !it.read }.take(2).forEach { look ->
+    Notice(data.newsText(look), trailing = { PageButton(if (data.testDoubts(look).isEmpty()) "去看" else "去核对") { nav.open(look.page) } })
+}
+
+/** [sent] 是发到哪一步了，见 [LookWork.progress]。 */
+@Composable
+private fun BusyLook(look: ExerciseLook, sent: Int?, onStop: () -> Unit) {
+    val words = look.kind.words
+    if (look.state == LookState.SENDING) {
+        // 只有视频要截画面，照片和材料早就存好了
+        val n = sent?.takeIf { it < 0 || look.kind == LookKind.MOVE } ?: LookWork.PREPARING
+        if (n == LookWork.QUEUED) Section("排队中") {
+            Text(words.queued, style = Type.body)
+            Link(words.quit, onClick = onStop)
+        } else Section(when (n) {
+            LookWork.PREPARING -> words.preparing
+            LookWork.POSTING -> "正在发送"
+            else -> "正在截画面 $n/${look.frameCount}"
+        }) {
+            val progress = if (n >= 0) (n.toFloat() / look.frameCount.coerceAtLeast(1)).coerceIn(0f, 1f) else null
+            LinearProgressIndicator(if (progress == null) Modifier.progressSemantics() else Modifier.progressSemantics(progress), progress)
+            Link(words.quit, onClick = onStop)
+        }
+    } else Section(words.looking) {
+        Text(words.wait, style = Type.body)
+        if (look.state == LookState.WAITING && look.ahead > 0) Hint("前面还有 ${look.ahead} ${words.unit}在排队。")
+        if (look.error.isNotBlank()) Hint(look.error)
+        Link(words.quit, onClick = onStop)
+    }
+}
+
+/** 不看了、删记录以前问一句。 */
+@Composable
+internal fun ConfirmDelete(look: ExerciseLook, onDismiss: () -> Unit, onConfirm: () -> Unit) =
+    Confirm(if (look.busy) look.kind.words.stop else "删除这条记录？", look.kind.words.deleted, "确认删除", onDismiss, onConfirm)
+
 @Composable
 fun LooksPage(store: Store, today: LocalDate, exerciseId: String, nav: Nav) {
     val work = LocalCoach.current ?: return
     val data = store.data
     val exercise = remember(data.plan, data.sessions, exerciseId) { data.detailExercise(exerciseId) }
     val records = data.looks.filter { it.exerciseId == exerciseId }
-    val active = records.filter { it.state == LookState.SENDING || it.polling }
+    val active = records.filter { it.busy }
     val scroll = rememberScrollState()
     LaunchedEffect(active.firstOrNull()?.id) { if (active.isNotEmpty()) scroll.scrollTo(0) }
-    val failed = records.filter { it.state == LookState.FAILED }
-    // 在这里看到了，今天页就不用再说
-    LaunchedEffect(failed) { failed.filter { !it.read }.forEach { store.replaceLook(it, it.copy(read = true)) } }
     var deleting by remember { mutableStateOf<ExerciseLook?>(null) }
     SubPage("让 AI 看看我的动作", nav::back) {
         Column(Modifier.verticalScroll(scroll).padding(horizontal = Margin).padding(bottom = 24.dp),
@@ -112,37 +196,7 @@ fun LooksPage(store: Store, today: LocalDate, exerciseId: String, nav: Nav) {
                 }
                 VideoForm(exercise, today, work)
             }
-            active.forEach { look -> key(look.id) {
-                if (look.state == LookState.SENDING) {
-                    val n = work.progress[look.id] ?: LookWork.PREPARING
-                    if (n == LookWork.QUEUED) Section("排队中") {
-                        Text("前一段还在看，看完就发这段。可以先回去练。", style = Type.body)
-                        Link("不看了") { deleting = look }
-                    } else Section(when (n) {
-                        LookWork.PREPARING -> "正在整理画面"
-                        LookWork.POSTING -> "正在发送"
-                        else -> "正在截画面 $n/${look.frameCount}"
-                    }) {
-                        val progress = if (n >= 0) (n.toFloat() / look.frameCount.coerceAtLeast(1)).coerceIn(0f, 1f) else null
-                        LinearProgressIndicator(if (progress == null) Modifier.progressSemantics() else Modifier.progressSemantics(progress), progress)
-                        Link("不看了") { deleting = look }
-                    }
-                } else Section("AI 正在看") {
-                    Text("一般要一到三分钟。可以先回去练，看完会告诉你。", style = Type.body)
-                    if (look.state == LookState.WAITING && look.ahead > 0) Hint("前面还有 ${look.ahead} 段在排队。")
-                    if (look.error.isNotBlank()) Hint(look.error)
-                    Link("不看了") { deleting = look }
-                }
-            } }
-            failed.forEach { look -> key(look.id) {
-                Section(look.date.lookDate(today)) {
-                    Text(look.error, style = Type.body)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        if (look.retryable) SecondaryButton("再发一次") { work.retry(look) }
-                        Link("删除记录") { deleting = look }
-                    }
-                }
-            } }
+            PendingLooks(store, work, records, today) { deleting = it }
             val past = records.filter { it.state == LookState.DONE }
             if (past.isNotEmpty()) LongSection("以前看过的", past.size, 8, "次") { shown ->
                 past.take(shown).forEach { look ->
@@ -162,7 +216,7 @@ fun LooksPage(store: Store, today: LocalDate, exerciseId: String, nav: Nav) {
         }
     }
     deleting?.let { look ->
-        Confirm(if (look.state == LookState.SENDING || look.polling) "不看这段了？" else "删除这条记录？", "这次的记录和截下来的画面会一起删除。", "确认删除", { deleting = null }) {
+        ConfirmDelete(look, { deleting = null }) {
             deleting = null
             store.removeLook(look.id)
         }
@@ -260,7 +314,7 @@ private fun ClipStrip(clip: ClipPreview, start: Long, choose: (Long) -> Unit) {
 }
 
 @Composable
-private fun savedPicture(file: File, sample: Int = 1, crop: LookCrop? = null): ImageBitmap? = key(file, sample, crop) {
+internal fun savedPicture(file: File, sample: Int = 1, crop: LookCrop? = null): ImageBitmap? = key(file, sample, crop) {
     produceState<ImageBitmap?>(null) {
         value = withContext(Dispatchers.IO) {
             val frame = file.readLookBitmap(BitmapFactory.Options().apply { inSampleSize = sample })
@@ -308,26 +362,31 @@ fun LookPage(store: Store, id: String, today: LocalDate, onBack: () -> Unit) {
             Hint("AI 也会看错，拿不准就问教练；哪里疼先停下来。")
         }
     }
-    enlarged?.let { file ->
-        Sheet("当时的完整画面", { enlarged = null }) { close ->
-            val image = savedPicture(file)
-            var scale by remember { mutableFloatStateOf(1f) }
-            var offset by remember { mutableStateOf(Offset.Zero) }
-            if (image != null) Box(Modifier.fillMaxWidth().height(360.dp).clip(FieldShape).pointerInput(image) {
-                detectTransformGestures { _, pan, zoom, _ ->
-                    scale = (scale * zoom).coerceIn(1f, 4f)
-                    val x = size.width * (scale - 1) / 2
-                    val y = size.height * (scale - 1) / 2
-                    offset = Offset((offset.x + pan.x).coerceIn(-x, x), (offset.y + pan.y).coerceIn(-y, y))
-                }
-            }) {
-                Image(image, "双指放大完整画面", Modifier.fillMaxSize().graphicsLayer {
-                    scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
-                })
-            }
-            SecondaryButton("收起画面", Modifier.fillMaxWidth(), close)
+    enlarged?.let { file -> PictureSheet("当时的完整画面", file, "双指放大完整画面", "收起画面") { enlarged = null } }
+}
+
+/** 双指能放大、能拖着看的一张图。[label] 只念给读屏听。 */
+@Composable
+internal fun PictureSheet(title: String, file: File, label: String, action: String, onDismiss: () -> Unit) = PictureSheet(title, savedPicture(file), label, action, onDismiss)
+
+@Composable
+internal fun PictureSheet(title: String, image: ImageBitmap?, label: String, action: String, onDismiss: () -> Unit) = Sheet(title, onDismiss) { close ->
+    var scale by remember { mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(Offset.Zero) }
+    if (image != null) Box(Modifier.fillMaxWidth().height(360.dp).clip(FieldShape).pointerInput(image) {
+        detectTransformGestures { _, pan, zoom, _ ->
+            scale = (scale * zoom).coerceIn(1f, 4f)
+            val x = size.width * (scale - 1) / 2
+            val y = size.height * (scale - 1) / 2
+            offset = Offset((offset.x + pan.x).coerceIn(-x, x), (offset.y + pan.y).coerceIn(-y, y))
         }
+    }) {
+        Image(image, label, Modifier.fillMaxSize().graphicsLayer {
+            scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
+        })
     }
+    Hint("用两根手指放大，再拖着看别处。")
+    SecondaryButton(action, Modifier.fillMaxWidth(), close)
 }
 
 @Composable

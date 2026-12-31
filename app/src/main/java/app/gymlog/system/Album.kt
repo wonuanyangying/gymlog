@@ -10,6 +10,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.provider.MediaStore.Images.Media
 import androidx.annotation.ChecksSdkIntAtLeast
+import androidx.annotation.RequiresApi
 import androidx.annotation.WorkerThread
 import app.gymlog.data.Period
 import app.gymlog.data.User
@@ -26,6 +27,35 @@ internal fun sameReportPhoto(id: Long, name: String, previousId: Long?, stem: St
     if (previousId != null && previousId != id) return false
     val base = name.removeSuffix(".png").replace(copyNumber, "")
     return base == stem || (previousId != null && base == stem.replace(copyNumber, ""))
+}
+
+private val Context.shots get() = getSharedPreferences("album_shot", Context.MODE_PRIVATE)
+private const val SHOT = "uri"
+
+/** 拍照以前，先在相册里占好一个位置，相机直接写进去。没拍就回来的，要用 [dropPhoto] 收掉，不然相册里多一张空的。两个都很快，点的时候直接调。 */
+@RequiresApi(29)
+fun Context.newAlbumPhoto(name: String): Uri? = try {
+    // 不标“还没写完”（IS_PENDING）：标了以后，别的 app 就写不进去
+    contentResolver.insert(Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), ContentValues().apply {
+        put(Media.DISPLAY_NAME, "$name.jpg")
+        put(Media.MIME_TYPE, "image/jpeg")
+        put(Media.RELATIVE_PATH, albumFolder)
+    })?.also { shots.edit().putString(SHOT, it.toString()).apply() }
+} catch (_: RuntimeException) { null }
+
+fun Context.dropPhoto(uri: Uri) { try { contentResolver.delete(uri, null, null) } catch (_: RuntimeException) { } }
+
+/** 从相机回来了，照片交到手上了，不用再替他记着。 */
+fun Context.forgetShot() = shots.edit().clear().apply()
+
+/** 开着相机时 app 被系统清掉，拍好的那张就没人接。有的话返回它；没拍成的，把占的空位置收掉。 */
+fun Context.lostShot(): Uri? {
+    val uri = shots.getString(SHOT, null)?.let(Uri::parse) ?: return null
+    val size = try { contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } } catch (_: IOException) { null } catch (_: RuntimeException) { null }
+    if (size != null && size > 0) return uri
+    dropPhoto(uri)
+    forgetShot()
+    return null
 }
 
 @WorkerThread

@@ -51,6 +51,7 @@ import app.gymlog.data.usePlan
 import app.gymlog.system.AutoBackup
 import app.gymlog.system.getsCopy
 import app.gymlog.system.cancelReminder
+import app.gymlog.system.lostShot
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.delay
@@ -117,6 +118,10 @@ private fun UserApp(users: Users, store: Store, today: LocalDate, openedAt: Long
     LaunchedEffect(incoming) { incoming?.let { receive(it); onIncomingHandled() } }
     // 分享过来没认出来的，放进导入页，那里会说缺什么
     LaunchedEffect(unread) { unread?.let { nav.open(Page.Import(it)); onIncomingHandled() } }
+    AutoAdvice(store, today, openedAt)
+    val canRead = LocalCoach.current != null
+    // 开着相机时 app 被系统清掉过：照片拍好了，就回到那一页接着来
+    LaunchedEffect(Unit) { if (canRead && context.lostShot() != null) nav.open(Page.BodyTests) }
     // 关掉了组间休息，正在数的这次也不数了
     LaunchedEffect(store.data.restTimer) { if (!store.data.restTimer) rest.stop() }
     BackHandler(enabled = nav.away) { if (nav.stack.isEmpty()) nav.tab = Nav.TODAY else nav.back() }
@@ -193,6 +198,14 @@ internal fun Modifier.ignoreTouches(on: Boolean) = if (!on) this else pointerInp
     awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } }
 }
 
+/** [key] 一变，这里面的东西就挪了位置：手快多点的那一下先不收，免得落到刚挪过来的东西上。 */
+@Composable
+internal fun Modifier.steadyAfter(key: Any?): Modifier {
+    var settled by remember { mutableStateOf(key) }
+    LaunchedEffect(key) { delay(DOUBLE_TAP_MS); settled = key }
+    return ignoreTouches(settled != key)
+}
+
 /** 三个主页面和底部导航。 */
 @Composable
 private fun TabPages(
@@ -241,6 +254,10 @@ private fun PageContent(
             openLooks = if (LocalCoach.current != null) ({ nav.open(Page.Looks(page.exerciseId)) }) else null) { nav.open(Page.Past(it)) }
         is Page.Looks -> LooksPage(store, today, page.exerciseId, nav)
         is Page.Look -> LookPage(store, page.id, today, nav::back)
+        Page.BodyTests -> BodyTestsPage(store, today, nav)
+        is Page.BodyTest -> BodyTestPage(store, page.id, today, nav)
+        Page.Advices -> AdvicesPage(store, today, nav)
+        is Page.Advice -> AdvicePage(store, page.id, today, nav)
         Page.Library -> LibraryPage(store, nav)
         is Page.Pick -> PickPage(store, page, nav)
         Page.EditPlan -> EditPlanPage(store, today, nav)
@@ -251,7 +268,7 @@ private fun PageContent(
         is Page.Profile -> ProfilePage(users, store, page.adding, nav::back, leaveFor, deleteUser)
         is Page.Supplements -> SupplementPage(store, page.adding, nav::back)
         is Page.BodyLog -> BodyLogPage(store, today, page.kind, nav::back)
-        Page.Ai -> AiPage(store, today, nav)
+        is Page.Ai -> AiPage(store, today, nav, page.request)
         is Page.Import -> ImportPage(store, page.text, nav, onImported)
         is Page.Preview -> PreviewPage(store, page, nav::back) {
             if (store.usePlan(page.plan, today)) {

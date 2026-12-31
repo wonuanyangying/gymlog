@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,10 +49,10 @@ fun MeScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         ProfileCard(users, nav, switchTo)
-        TotalCard(data, today, trained) { nav.open(Page.Report()) }
+        TotalCard(data, today, trained, { nav.open(Page.Advices) }.takeIf { LocalCoach.current != null || data.advices().isNotEmpty() }) { nav.open(Page.Report()) }
         CalendarCard(store, today, trained, nav)
         WorkedCard(data, today)
-        BodyCard(data, editBody) { nav.open(Page.BodyLog(it)) }
+        BodyCard(data, editBody, { nav.open(Page.BodyLog(it)) }, { nav.open(Page.BodyTests) }) { nav.open(Page.BodyTest(it)) }
         TimeCard(store, today)
         RecordCard(data) { nav.detail(it, records = true) }
         LookCard(store)
@@ -105,8 +106,9 @@ private fun CalendarCard(store: Store, today: LocalDate, trained: Set<LocalDate>
 
 // ---------- 累计 ----------
 
+/** [openAdvice] 为空就不列出来：没配置自己的机器，以前也没出过。 */
 @Composable
-private fun TotalCard(data: AppData, today: LocalDate, trained: Set<LocalDate>, openReport: () -> Unit) = Block {
+private fun TotalCard(data: AppData, today: LocalDate, trained: Set<LocalDate>, openAdvice: (() -> Unit)?, openReport: () -> Unit) = Block {
     val week = trained.count { it >= today.monday() && it <= today }
     val weekSeconds = data.durations.filterKeys { it >= today.monday().toString() && it <= today.toString() }.values.sum()
     Text("已经练了", style = Type.body)
@@ -120,7 +122,11 @@ private fun TotalCard(data: AppData, today: LocalDate, trained: Set<LocalDate>, 
         WeekBars(today, trained)
     }
     Line(Modifier.padding(top = 8.dp))
-    Link("看月报、年报", Modifier.fillMaxWidth(), openReport)
+    if (openAdvice == null) Link("看月报、年报", Modifier.fillMaxWidth(), openReport)
+    else FlowRow(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
+        Link("看月报、年报", onClick = openReport)
+        Link("AI 健身报告", onClick = openAdvice)
+    }
 }
 
 /** 最近 8 周每周练了几天，最右边是这周。 */

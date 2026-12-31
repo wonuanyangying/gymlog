@@ -120,7 +120,11 @@ data class Session(
 }
 
 @Serializable
-data class WeightEntry(val date: String, val kg: Double)
+data class WeightEntry(
+    val date: String, val kg: Double,
+    /** 由体测单记的，跟着那份体测改和删；他自己称的是假。 */
+    val fromTest: Boolean = false,
+)
 
 /** 正在进行的计时。存开始时刻，所以锁屏、关掉 app 都不影响。[auto] 表示跟着首勾或跑步机倒计时开表。 */
 @Serializable
@@ -198,8 +202,12 @@ data class AppData(
     val builtInPlan: Int = 0,
     /** 看过或关掉的上月报告，按年月记。十二月这一条提醒看年报。 */
     val seenReportMonth: String? = null,
-    /** AI 看过的动作。画面单独存在当前用户的目录，不进备份。 */
+    /** 让 AI 看过的：动作、体测单，和它写的健身报告。画面单独存在当前用户的目录，不进备份。 */
     val looks: List<Look> = emptyList(),
+    /** 每四周自动出一份健身报告。 */
+    val autoAdvice: Boolean = false,
+    /** 哪天点了“这次不用”，从那天起再等四周。 */
+    val adviceSkipped: String? = null,
 ) {
     companion object {
         const val BACKUP_KIND = "gymlog-backup"

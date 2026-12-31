@@ -41,9 +41,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** 让 AI 改计划：写要求 → 复制给 AI → 把回复拿回来。 */
 @Composable
-fun AiPage(store: Store, today: LocalDate, nav: Nav) = SubPage("交给 AI 调整", nav::back) {
+fun AiPage(store: Store, today: LocalDate, nav: Nav, first: String = "") = SubPage("交给 AI 调整", nav::back) {
     val context = LocalContext.current
-    var request by rememberSaveable { mutableStateOf("") }
+    var request by rememberSaveable { mutableStateOf(first) }
     var copied by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = Margin).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Step(1, "写下想怎么改") {
@@ -104,7 +104,7 @@ fun ImportPage(store: Store, shared: String, nav: Nav, onImported: (Imported) ->
                 }
             }
         }
-        if (text.isEmpty() || result?.isFailure == true) Link("交给 AI 调整", Modifier.padding(horizontal = 8.dp)) { nav.open(Page.Ai) }
+        if (text.isEmpty() || result?.isFailure == true) Link("交给 AI 调整", Modifier.padding(horizontal = 8.dp)) { nav.open(Page.Ai()) }
     }
     // 放在按钮上面、不跟着滚：键盘弹出来也看得到认没认出来
     result?.let { Box(Modifier.covering(true).padding(horizontal = Margin).padding(top = 10.dp)) { Found(it, fromClipboard) } }
@@ -135,7 +135,7 @@ private fun Found(result: Result<Imported>, fromClipboard: Boolean) = Block {
 
 /** 多行输入框。内容太长时在框里滚，不把下面的按钮顶走。 */
 @Composable
-private fun TextArea(text: String, onChange: (String) -> Unit, label: String, hint: String, min: Dp, max: Dp = Dp.Unspecified) = BasicTextField(
+internal fun TextArea(text: String, onChange: (String) -> Unit, label: String, hint: String, min: Dp, max: Dp = Dp.Unspecified) = BasicTextField(
     text, onChange,
     Modifier.fillMaxWidth().heightIn(min, max).background(MiuixTheme.colorScheme.secondaryContainer, FieldShape).padding(14.dp).semantics { contentDescription = label },
     textStyle = Type.body.copy(color = MiuixTheme.colorScheme.onBackground), cursorBrush = SolidColor(MiuixTheme.colorScheme.primary),

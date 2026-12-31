@@ -22,7 +22,7 @@ class ReportTextTest {
         val data = marks("2032-05-02", "2032-07-21", "2032-08-01")
         assertEquals(july, data.reportNotice(today))
         assertEquals(july, data.copy(seenReportMonth = "旧备份里填错了").reportNotice(today))
-        assertEquals("7 月的报告出来了", july.noticeTitle)
+        assertEquals("7 月的月报出来了", july.noticeTitle)
         assertSame(data, data.seenReport(Period(2032, 8), today))
         assertSame(data, data.seenReport(Period(2032, 6), today))
         assertNull(data.copy(marks = data.marks - "2032-07-21").reportNotice(today))
@@ -40,7 +40,7 @@ class ReportTextTest {
         val trained = data.copy(sessions = listOf(Session("2033-12-29", "d", "", listOf(log("seated-row", 1)))))
         val year = trained.reportNotice(jan)!!
         assertEquals(Period(2033), year)
-        assertEquals("2033 年的报告出来了", year.noticeTitle)
+        assertEquals("2033 年的年报出来了", year.noticeTitle)
         assertSame(trained, trained.seenReport(Period(2033, 12), jan))
         assertNull(trained.seenReport(year, jan).reportNotice(jan))
     }

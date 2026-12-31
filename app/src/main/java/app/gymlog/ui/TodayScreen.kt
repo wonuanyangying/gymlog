@@ -62,11 +62,13 @@ fun TodayScreen(
         Modifier.padding(padding).consumeWindowInsets(padding).imePadding(),
         restHint = "没练不算断。想练的话，点下面的按钮，挑一天的内容今天练。",
     ) { day, session ->
+        val data = store.data
+        val work = LocalCoach.current
+        val due = work != null && remember(data, today) { data.asksAdvice(today) }
         // 和表头放在一项里：休息日也要有，自动滚动数的行数也不用变
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val data = store.data
-            if (LocalCoach.current != null) data.looks.news(System.currentTimeMillis()).forEach { look ->
-                Notice(look.news, trailing = { PageButton("去看") { nav.open(if (look.state == LookState.DONE) Page.Look(look.id) else Page.Looks(look.exerciseId)) } }) {
+        Column(Modifier.steadyAfter(due), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (work != null) data.looks.news(System.currentTimeMillis()).forEach { look ->
+                Notice(data.newsText(look), trailing = { PageButton("去看") { nav.open(if (look.state == LookState.DONE) look.page else look.listPage) } }) {
                     Link("知道了") { store.replaceLook(look, look.copy(read = true)) }
                 }
             }
@@ -75,6 +77,7 @@ fun TodayScreen(
                     Link("不看了") { store.update { it.seenReport(notice, today) } }
                 }
             }
+            if (work != null && due) AdviceNotice(store, today, work)
             Head(store.data, today, day, session, who, { nav.tab = Nav.ME }, editBody) { nav.calendar = true }
             SupplementCard(store, today) { nav.open(Page.Supplements(store.data.supplements.isEmpty())) }
         }

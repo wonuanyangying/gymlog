@@ -9,6 +9,10 @@ import kotlinx.serialization.json.jsonObject
 
 internal const val PROMPT_START = "你是我的健身教练。"
 
+/** 他的习惯和健身房的条件，凡是让 AI 出主意的都要带上。 */
+internal const val EITHER_SQUAT = "每个练腿的日子，高脚杯深蹲和杠铃深蹲只做一个，我当天挑，计划里一天排一个就够。换着做时，没做的那个不算漏练。"
+internal const val MACHINES = "健身房有跑步机，没有腿举机，别排腿举。椭圆机、划船机、动感单车、爬楼机不确定有没有，也先别排。"
+
 /** 把当前计划、最近的实际记录和格式要求拼成一段话，用户复制给任意 AI。 */
 fun AppData.aiPrompt(request: String, today: LocalDate): String = buildString {
     appendLine("${PROMPT_START}请根据下面的信息帮我调整健身计划。")
@@ -21,12 +25,12 @@ fun AppData.aiPrompt(request: String, today: LocalDate): String = buildString {
     val body = listOfNotNull(heightCm?.let { "身高 ${formatNumber(it)} cm" }, weights.lastOrNull()?.let { "体重 ${formatNumber(it.kg)} kg" })
     if (body.isNotEmpty()) appendLine("- ${body.joinToString("，")}。")
     appendLine("- 每次练一个多小时，时间不卡死，别为了时间劝我删动作，排多了我自己会删。我做一组连休息和换器械平均要 4 分钟，按这个估一下，告诉我改完以后每天大约要多久。")
-    appendLine("- 每个练腿的日子，高脚杯深蹲和杠铃深蹲只做一个，我当天挑，计划里一天排一个就够。换着做时，没做的那个不算漏练。")
+    appendLine("- $EITHER_SQUAT")
     fun names(days: List<PlanDay>) = days.joinToString("、") { WEEKDAY_NAMES[it.weekday] }
     val (maybe, must) = plan.days.partition { it.optional }
     val training = listOfNotNull(must.ifEmpty { null }?.let { "练${names(it)}" }, maybe.ifEmpty { null }?.let { "${names(it)}可练可不练" })
     if (training.isNotEmpty()) appendLine("- 现在${training.joinToString("，")}，其余休息。")
-    appendLine("- 健身房有跑步机，没有腿举机，别排腿举。椭圆机、划船机、动感单车、爬楼机不确定有没有，也先别排。")
+    appendLine("- $MACHINES")
     appendLine("- 我不去户外，有氧用“跑步机爬坡走”，坡度写在 incline 里，速度写在 speed 里。热身先用泡沫轴滚当天要练的地方 1 分钟，再用健身房现成的东西：立式沙袋、有氧踏板、拉小腿的斜板、长木棍、俯卧撑板、软药球。每一步都要和当天头两个动作有关，不上跑步机。")
     val recent = recentSessions(today)
     if (recent.isNotEmpty()) {
@@ -75,7 +79,7 @@ private const val RECENT_DAYS = 35L
 private const val MAX_SESSIONS = 20
 
 /** 最近每次训练一行，近的在前：练了多久、每个动作多重几次、哪些是自己加的、哪些排了没做。AI 靠它看计划合不合用、重量加得快不快。 */
-private fun AppData.recentSessions(today: LocalDate): List<String> {
+internal fun AppData.recentSessions(today: LocalDate): List<String> {
     val names = (listOfNotNull(previousPlan, plan).flatMap { it.days }.flatMap { it.exercises }).associate { it.id to it.name }
     val perDay = sessions.filter { it.hasDone }.groupingBy { it.date }.eachCount()
     val timed = mutableSetOf<String>()

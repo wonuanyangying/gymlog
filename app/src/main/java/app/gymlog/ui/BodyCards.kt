@@ -45,7 +45,7 @@ private fun AppData.with(kind: Body, date: LocalDate, value: Double?) = when (ki
 }
 
 @Composable
-fun BodyCard(data: AppData, edit: (Body) -> Unit, openLog: (Body) -> Unit) = Section("身体") {
+fun BodyCard(data: AppData, edit: (Body) -> Unit, openLog: (Body) -> Unit, openTests: () -> Unit, openTest: (String) -> Unit) = Section("身体") {
     val weights = data.points(Body.WEIGHT)
     val waists = data.points(Body.WAIST)
     val values: @Composable (Modifier) -> Unit = { modifier ->
@@ -72,6 +72,7 @@ fun BodyCard(data: AppData, edit: (Body) -> Unit, openLog: (Body) -> Unit) = Sec
         RangedChart(waists, "cm")
         LogButtons(Body.WAIST, waists, edit, openLog)
     }
+    LatestTest(data, openTests, openTest)
 }
 
 /** 曲线下面：再记一次，或者看全部、改以前的。 */

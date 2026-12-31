@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- 只有主动发动作画面时才用；看网络状态是为了说清楚该联网还是稍后再试。 -->
+    <!-- 只连自己配置的那台机器：看动作、读体测单、写健身报告。看网络状态是为了说清楚该联网还是稍后再试。 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -10,6 +10,8 @@
     <!-- 组间休息时离开 app，锁屏上接着倒数，到点震动 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- 发给自己机器的画面还没发完、没看完就离开 app 时，接着做完 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 训练日提醒要准点 -->
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -60,6 +62,10 @@
         <receiver
             android:name=".system.RestReceiver"
             android:exported="false" />
+        <service
+            android:name=".system.LookService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
         <service
             android:name=".system.RestService"
             android:exported="false"

@@ -147,7 +147,7 @@ private fun Step(number: Int, text: String, isLast: Boolean) {
 }
 
 @Composable
-private fun IconLine(icon: ImageVector, text: String, hue: Hue) = Leading(
+internal fun IconLine(icon: ImageVector, text: String, hue: Hue) = Leading(
     {
         Box(Modifier.size(scaled(BADGE)).background(hue.soft, CircleShape), contentAlignment = Alignment.Center) {
             Icon(icon, null, Modifier.size(scaled(15)), hue.onSoft)
@@ -160,7 +160,7 @@ private fun IconLine(icon: ImageVector, text: String, hue: Hue) = Leading(
 private const val BADGE = 24
 
 @Composable
-private fun scaled(sp: Int) = with(LocalDensity.current) { sp.sp.toDp() }
+internal fun scaled(sp: Int) = with(LocalDensity.current) { sp.sp.toDp() }
 
 /** 左边一个标记，右边一段文字。各张卡片的标记一样宽，文字上下对齐成一条线。 */
 @Composable

@@ -96,7 +96,7 @@ fun WorkedCard(data: AppData, today: LocalDate, date: LocalDate? = null) = Block
 }
 
 /** 换行时不从中间断开，“大臂后侧 2 组”总在一起。 */
-private fun String.whole() = unbroken().toList().joinToString("\u2060")
+internal fun String.whole() = unbroken().toList().joinToString("\u2060")
 
 @Composable
 private fun Arrow(icon: ImageVector, label: String, to: LocalDate?, onGo: (LocalDate) -> Unit) =

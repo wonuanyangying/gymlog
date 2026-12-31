@@ -22,9 +22,10 @@ class LookFiles(private val userDir: File) {
     fun guide(id: String) = File(directory(id), "guide")
     fun ready(id: String) = File(directory(id), "ready")
 
-    fun create(id: String, uri: String, text: String) {
+    /** [uri] 是还要去读的原视频；体测单的照片马上就存好，健身报告没有图，都不用。 */
+    fun create(id: String, uri: String?, text: String) {
         if (!directory(id).mkdirs()) throw IOException()
-        source(id).writeSafely(uri.toByteArray())
+        if (uri != null) source(id).writeSafely(uri.toByteArray())
         guide(id).writeSafely(text.toByteArray())
     }
 

@@ -16,6 +16,12 @@ sealed interface Page {
     data class Detail(val exerciseId: String, val records: Boolean = false) : Page
     data class Looks(val exerciseId: String) : Page
     data class Look(val id: String) : Page
+    /** 体测单：拍照上传、曲线、以前的每一份。 */
+    data object BodyTests : Page
+    data class BodyTest(val id: String) : Page
+    /** AI 写的健身报告：出一份新的、以前的每一份。 */
+    data object Advices : Page
+    data class Advice(val id: String) : Page
     /** 动作库：只浏览。 */
     data object Library : Page
     /** 从动作库里挑动作。single 时点一个就返回；exclude 里的显示为“已在计划里”，不能再选。part 是先列哪个部位的，换动作时多半换同一个部位的。 */
@@ -35,8 +41,8 @@ sealed interface Page {
     data class Supplements(val adding: Boolean) : Page
     /** 体重或腰围的全部记录。 */
     data class BodyLog(val kind: Body) : Page
-    /** 让 AI 改计划。 */
-    data object Ai : Page
+    /** 让 AI 改计划。[request] 是先替他写好的话。 */
+    data class Ai(val request: String = "") : Page
     /** 粘贴 AI 的回复。text 是从别的 app 分享过来、没认出来的内容，补几个字就能用。 */
     data class Import(val text: String = "") : Page
     /** 导入前预览。skipped 是没看懂的几行。 */

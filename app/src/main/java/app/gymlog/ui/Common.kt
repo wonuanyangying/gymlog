@@ -43,6 +43,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.runtime.Composable
@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.node.Ref
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -129,6 +131,10 @@ fun Line(modifier: Modifier = Modifier) = HorizontalDivider(modifier)
 @Composable
 fun Hint(text: String, modifier: Modifier = Modifier) =
     Text(text, modifier, style = Type.small, color = MiuixTheme.colorScheme.onSurfaceVariantSummary)
+
+/** 一行最右边的小箭头，表示点了会打开另一页。 */
+@Composable
+fun Chevron() = Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(22.dp), MiuixTheme.colorScheme.onSurfaceVariantActions)
 
 /** 大数字配小单位。 */
 @Composable
@@ -310,7 +316,8 @@ fun PickRow(label: String, value: String, open: Boolean, onClick: () -> Unit) = 
 fun <I, O> rememberPicker(contract: ActivityResultContract<I, O>, onResult: (O) -> Unit): (I) -> Unit {
     var open by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(contract) { open = false; onResult(it) }
-    return { input -> if (!open) { open = true; launcher.launch(input) } }
+    // 打不开会抛出来，那就不算开着，下次点还能再试
+    return { input -> if (!open) { launcher.launch(input); open = true } }
 }
 
 /** 从底下盖上来的面板、确认框，还有固定在页面底部的一块，各自的上沿在屏幕上多高。 */
@@ -379,6 +386,14 @@ fun SubPage(title: String, onBack: () -> Unit, content: @Composable ColumnScope.
         }
         content()
     }
+}
+
+/** 东西没了以后还照旧画最后一次的样子：点了删除，这一页还在往外滑。 */
+@Composable
+internal fun <T : Any> rememberLast(value: T?): T? {
+    val last = remember { Ref<T>() }
+    if (value != null) last.value = value
+    return last.value
 }
 
 fun Context.toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()

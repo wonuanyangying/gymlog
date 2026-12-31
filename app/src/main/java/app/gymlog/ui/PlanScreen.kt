@@ -57,7 +57,7 @@ fun PlanScreen(store: Store, today: LocalDate, padding: PaddingValues, nav: Nav)
                 }
                 Hint("AI 给的计划，复制整段回复就能导入。")
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                    Link("交给 AI 调整") { nav.open(Page.Ai) }
+                    Link("交给 AI 调整") { nav.open(Page.Ai()) }
                     Link("动作库") { nav.open(Page.Library) }
                 }
             }

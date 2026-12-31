@@ -39,7 +39,8 @@ import app.gymlog.data.*
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-private val Covers = intArrayOf(
+/** 微笑壶铃，一个月一张，从一月排起。 */
+internal val Covers = intArrayOf(
     R.drawable.cover_01, R.drawable.cover_02, R.drawable.cover_03, R.drawable.cover_04, R.drawable.cover_05, R.drawable.cover_06,
     R.drawable.cover_07, R.drawable.cover_08, R.drawable.cover_09, R.drawable.cover_10, R.drawable.cover_11, R.drawable.cover_12,
 )
