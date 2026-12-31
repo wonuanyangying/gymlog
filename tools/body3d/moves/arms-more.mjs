@@ -44,13 +44,13 @@ for (const [id, ref, up] of [['wrist-curl', 'Seated_Palm-Up_Barbell_Wrist_Curl',
 
 // 背对滑轮站成弓步，大臂贴着耳朵不动，把绳子从脑后往前上方伸直
 const rear = tower({ z: -7.6, h: 15.8, top: 19, face: 180 })
-move('cable-overhead-extension', { on: 'triceps / frontDelt sideDelt abs', cam: [70, 8], ref: 'Cable_Rope_Overhead_Triceps_Extension',
+move('cable-overhead-extension', { on: 'triceps / frontDelt~ sideDelt~ abs~', cam: [70, 8], ref: 'Cable_Rope_Overhead_Triceps_Extension',
   pose: t => ({ root: [0, 8.45, 0], hips: [30], chest: [33], head: [22], ...arms(s => ({ on: 'chest', aim: [s * .1, 1, mix(.18, .26, t)], fold: [-s * .3 * (1 - t), .05, -1], elbow: mix(112, 8, t), pron: mix(0, 16, t), ext: 2 })), legL: { foot: [1.0, ANKLE, 2.5], out: 4 }, legR: { foot: [-1.0, ANKLE + .02, -3.8], heel: 28, out: 6, pole: [0, 0, 1] }, balance: { z: 1.9 } }),
   gear: S => { const m = middle(S).o, d = norm(sub(rear.pulley, m)), knot = add(m, mul(d, 1.8)); return [rear.parts, rear.pull(knot, 3.6), rope(S, knot)] } })
 
 // 一侧手和膝盖撑凳，大臂贴着身体和背平行，只把前臂往后伸直
 const rb = flatBench({ y: 3.9, z0: -4, z1: 7.2, x: -1.05 }), HAND = [-1.7, 3.9, 5.0]
-move('triceps-kickback', { on: 'triceps:L / rearDelt:L', cam: [70, 12], ref: 'Tricep_Dumbbell_Kickback',
+move('triceps-kickback', { on: 'triceps:L / rearDelt:L~', cam: [70, 12], ref: 'Tricep_Dumbbell_Kickback',
   pose: t => pin({ hips: [76], chest: [76], head: [64], armR: { ...flat(-1, HAND), pole: [-.4, .1, -1], soft: 7 }, armL: { aim: [.24, .05, -1], fold: [.05, -1, 0], elbow: mix(92, 6, t), pron: 0, reach: -6 }, legR: { flex: 82, abd: 1, knee: 95, ankle: 60, toe: -10 }, legL: { foot: [1.95, ANKLE, -1.8], out: 10 } }, 'upArmR', overHand(-1, HAND, [-1.75, 4.95], 8)),
   gear: S => [rb.parts, dumbbell(S.grip.L.o, S.grip.L.g, .5)] })
 
@@ -62,7 +62,7 @@ move('one-arm-pushdown', { on: 'triceps:L / forearm:L', cam: [48, 8], ref: 'Cabl
 
 // 直杆、掌心朝下，两手比肩窄；手肘贴着腰，只有前臂往下压
 const high = tower({ z: 6.4, h: 17.6, top: 20 })
-move('straight-bar-pushdown', { on: 'triceps / forearm abs', cam: [56, 8], ref: 'Triceps_Pushdown',
+move('straight-bar-pushdown', { on: 'triceps / forearm abs~', cam: [56, 8], ref: 'Triceps_Pushdown',
   pose: t => ({ hips: [7], chest: [10], head: [6], ...arms(s => ({ ...grip(s, 1.35, mix(17, 19, t), mix(110, 8, t), -.32, 3.48 + .07 * t ** 3), bar: [-s, 0, 0], pole: [s * mix(.15, .3, t), -.5, -1], ext: mix(8, 0, t), soft: 6 })), ...stand(1.2), balance: { z: .55 } }),
   gear: S => { const m = middle(S).o, d = norm(sub(high.pulley, m)); return [high.parts, high.pull(add(m, mul(d, .45)), 5.05), cyl([-2.2, m[1], m[2]], [2.2, m[1], m[2]], .15, 3), cyl(m, add(m, mul(d, .45)), .1, 2)] } })
 

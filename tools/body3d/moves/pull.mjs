@@ -7,7 +7,7 @@ import { dumbbells, barbell, box, cyl, tube, tower, rope, wall } from '../gear.m
 
 // 手臂像一根整的杠杆，从比肩略高压到大腿前；上身前倾 20 度不变
 const top = tower({ z: 9, h: 18.2, top: 20.2, arm: 1.3 })
-move('straight-arm-pulldown', { on: 'lats / triceps abs', cam: [62, 8], ref: 'Straight-Arm_Pulldown', tempo: [1.5, .9, 2.4, .4],
+move('straight-arm-pulldown', { on: 'lats / triceps abs~', cam: [62, 8], ref: 'Straight-Arm_Pulldown', tempo: [1.5, .9, 2.4, .4],
   pose: t => { const e = mix(106, 7, t); return { root: [0, 8.8, 0], hips: [24], chest: [21], head: [12], ...arms(s => ({ aim: [s * mix(.1, .128, t), -cos(e), sin(e)], fold: [-s, -.25, 0], elbow: 15, pron: 0, ext: mix(-6, 4, t), reach: mix(6, -3, t) })), ...stand(1.2, 7), balance: { z: .4 } } },
   gear: S => { const m = middle(S).o; return [top.parts, top.pull(add(m, [0, .22, .1]), 4.1), cyl([-2.7, m[1], m[2]], [2.7, m[1], m[2]], .15, 3), cyl(add(m, [0, 0, 0]), add(m, [0, .3, .12]), .1, 2)] } })
 

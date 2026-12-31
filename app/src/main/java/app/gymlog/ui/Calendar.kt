@@ -26,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -57,8 +58,8 @@ fun MonthCalendar(
     today: LocalDate, marked: Set<LocalDate>, modifier: Modifier = Modifier, selected: LocalDate? = null, hue: Hue = LocalHues.current.training, last: LocalDate = today,
     label: ((date: LocalDate, fit: Int) -> String)? = null, spoken: (LocalDate) -> String = { "练过" }, count: ((Int) -> String)? = null, onPick: (LocalDate) -> Unit,
 ) = Column(modifier) {
-    // 补完卡回来还停在刚才那个月
-    var picked by rememberSaveable(today) { mutableStateOf(YearMonth.from(selected ?: today)) }
+    // 补完卡回来还停在刚才那个月；第二天再打开回到今天这个月，要套 key，光写 rememberSaveable(today) 管不到切走再回来
+    var picked by key(today) { rememberSaveable { mutableStateOf(YearMonth.from(selected ?: today)) } }
     // 从看训练换成看补剂时，正停在下个月的话要退回来，不然整月都是灰的
     val month = minOf(picked, YearMonth.from(last))
     val colors = MiuixTheme.colorScheme

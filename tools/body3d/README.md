@@ -28,6 +28,7 @@ app 里的 212 个 3D 动作都从这里生成。人体来自开源项目 MakeHu
 
 - `moves/`：动作。`basics`、`basics-more` 是样板，每一类动作各一个；`press` 推，`pull` 拉，`arms`、`arms-more` 手臂，`legs`、`squats` 蹲和弓步，`hinge`、`glutes` 硬拉和臀，`leg-machines` 腿部器械和有氧器械，`chest`、`chest-machines`、`back`、`shoulders`、`core`、`warmup`、`cardio`、`stretch`，`roll` 是泡沫轴（轴不打滑地滚、皮肤贴着轴、手脚钉在地上，都由里面的 `rollMove` 算；再加一个部位，写从哪滚到哪、什么姿势、哪只手撑着就行），`gym-bag`、`gym-stick`、`gym-board`、`gym-step`、`gym-slant` 是照他健身房热身区的东西画的（立式沙袋和拳套、长木棍、俯卧撑板、绿色踏板、拉小腿的斜板和软药球），`mixed` 是蝴蝶机、龙门架、猫牛式、单臂划船这些。
 - `move.mjs`：写动作的接口和自动取景。`lib.mjs`：好几个动作都用的算法。`gear.mjs`：器械。`fit.mjs`：贴合凳面、地面，算重心。
+- `stand.mjs`：“练了哪里”那张图的站姿。不是动作，所以不在 `moves/` 里，也不用写说明和小图。
 - `rig.mjs`：骨骼求解。`body.mjs`、`mesh.mjs`、`muscles.mjs`：人体模型和肌肉分块。
 - `bake.mjs`、`decode.mjs`：打包成 app 读的格式和还原。`*.vert`、`*.frag`：app 和这里共用的着色器。
 - 改了 `rig`、`body`、`bake` 或着色器，`ui/Body3D.kt` 里对应的部分也要一起改。
@@ -46,6 +47,7 @@ move('id', { on: 'chest / frontDelt triceps', cam: [38, 22], effort: 'go', ref: 
 ```
 
 - `on`：斜杠前是主要发力（深橙），斜杠后是辅助（浅橙）。**只有一侧在练的动作**（单臂、单腿、前后腿分工不同）加 `:L` / `:R`，例如 `'quads:L glutes:L / adductors:L'`。肌群名：chest frontDelt sideDelt rearDelt biceps triceps forearm traps midBack lats lowBack abs obliques glutes quads hams adductors calves shins。主要的写 1–2 个，和说明文字一致。
+  app 里“练了哪里”也照它算：主要的算练到，辅助的算顺带练到。辅助的如果只是绷着稳住身体、抱住重物（深蹲、下压时的肚子，高脚杯深蹲时抱哑铃的手臂和上背），只搭了一点力、光靠这个动作练不到（深蹲、腿举时的大腿后侧），或者画的其实是旁边没单独分出来的肌肉（举腿时大腿根前面的肌肉画在大腿前侧上），名字后面加 `~`：`'quads glutes / hams~ adductors lowBack abs~'`。示范里照样是浅橙，只是不算练到；不加的话，一整周没练腹，页面也看不出来。改了要重新生成，`muscles.json` 才跟着变。
 - `cam: [水平角, 俯角, 放大, 上移, 右移]`：镜头自动把整段动作框住（放大写 .92 就是拉远一点）。水平角 0 是正面，90 是人的左侧，150 是左后方。选最能看清动作要点、器械不挡人的角度：推胸 30–45，深蹲 40–50，硬拉划船侧面 60–80，下拉引体 140–155（看背）。
 - `t` 从 0（起始）到 1（到位）。`effort: 'go'` 是去的时候用力（推、拉、举），`'back'` 是回来的时候用力（蹲、弓步、硬拉、俯卧撑，先下后上）。`tempo: [去, 到位停, 回, 起始停]` 秒，不写有默认。`loop: 秒` 周期动作（t 匀速 0→1，首尾必须接上）。`hold: true` 静止动作（t 一直是 1，只有呼吸）。
 - `k.lag(秒)` 是慢半拍的 t，给手腕、小腿、胸口用一点点（.05–.12）动作就活；`k.v` 是速度；左右交替的动作（空中自行车、登山跑、行走）用 loop。

@@ -15,7 +15,7 @@ import top.yukonga.miuix.kmp.basic.Text
 
 /** 这天练完后的小结。没有的数字不占位置。[left] 是还没做完的动作，都做完了是 null。没点“开始锻炼”就练完的，用时在这里填。 */
 @Composable
-fun DaySummaryCard(data: AppData, date: LocalDate, word: String, left: String?, onTime: () -> Unit) = Block {
+fun DaySummaryCard(data: AppData, date: LocalDate, word: String, left: String?, onTime: () -> Unit, onWorked: () -> Unit) = Block {
     val counting = data.timer?.date == date.toString()
     val now by rememberNow(data.timer)
     val summary = data.summary(date, now)
@@ -40,5 +40,10 @@ fun DaySummaryCard(data: AppData, date: LocalDate, word: String, left: String?, 
         Line(Modifier.padding(vertical = 8.dp))
         Hint("破了自己的纪录")
         Text(summary.records.distinct().joinToString("、"), Modifier.padding(top = 2.dp), style = Type.item)
+    }
+    // 只走了跑步机的，没有练到哪个部位可看
+    if (summary.sets > 0) {
+        Line(Modifier.padding(top = 8.dp))
+        Link("看${word}练了哪里", Modifier.fillMaxWidth(), onWorked)
     }
 }

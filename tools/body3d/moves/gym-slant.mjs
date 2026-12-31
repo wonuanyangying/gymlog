@@ -23,7 +23,7 @@ move('slant-calf', { on: 'calves', cam: [-74, 9], hold: true, still: true,
 // 软药球直径 33 厘米：两手从左右偏下托住，球贴着胸口，跟着胸口一起动；到底停 2 秒。
 // 这么大的球，一个零件转到侧面看边上有棱角，叠上两个朝别的方向的就圆了；三圈缝线让人看得出是皮面软球
 const R = 1.65, SEAMS = [[1, .35, .2], [-.35, 1, .1], [-.2, -.1, 1]], disc = (o, u, r, w, c, e) => cyl(sub(o, mul(u, w)), add(o, mul(u, w)), r, c, e)
-move('ball-squat', { on: 'quads glutes / adductors midBack biceps', effort: 'back', cam: [42, 9], ref: 'Goblet_Squat', tempo: [2.5, 2, 1.6, .6],
+move('ball-squat', { on: 'quads glutes / adductors midBack~ biceps~', effort: 'back', cam: [42, 9], ref: 'Goblet_Squat', tempo: [2.5, 2, 1.6, .6],
   pose: t => ({ root: [0, mix(8.78, 4.45, t), 0], hips: [mix(1, 33, t)], chest: [mix(-1, 20, t)], head: [mix(0, 3, t)],
     ...arms(s => ({ on: 'chest', hand: [0, 12.95, 2.95], r: R, bar: [s * .42, 1, -.25], fingers: [-s * .1, .3, 1], pole: [s * .1, -1, 0], soft: 30, thumbUp: -8 })), ...stand(2.1, 21), balance: { z: .42, loads: S => [[middle(S).o, 4]] } }),
   gear: S => { const o = middle(S).o; return [medball(o, R), ...[42, 132].map(a => disc(o, [sin(a), 0, cos(a)], R, R, 6, R)), ...SEAMS.map(u => disc(o, mv(S.R.chest, norm(u)), R + .012, .035, 0, .01))] } })

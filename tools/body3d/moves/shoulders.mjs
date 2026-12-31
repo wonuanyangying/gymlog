@@ -12,7 +12,7 @@ move('arnold-press', { on: 'frontDelt sideDelt / triceps', cam: [32, 8], ref: 'A
   gear: S => [upright.parts, dumbbells(S)] })
 
 // 站直，从肩两侧竖直推到头顶
-move('standing-db-press', { on: 'frontDelt sideDelt / triceps abs', cam: [30, 7], ref: 'Standing_Dumbbell_Press',
+move('standing-db-press', { on: 'frontDelt sideDelt / triceps abs~', cam: [30, 7], ref: 'Standing_Dumbbell_Press',
   pose: t => ({ hips: [0], chest: [mix(-3, -1, t)], head: [0], ...arms(s => ({ on: 'chest', hand: [s * keys(t, [[0, 3.4], [.35, 3.6], [.7, 3.2], [1, 2.05]]), mix(15.25, 19.98, t), mix(1.0, .5, t)], bar: [-s, mix(-.06, 0, t), 0], pole: [s * .9, -.6, .2], ext: 6, soft: 9 })), ...stand(1.35, 10), balance: { z: .45, loads: S => [[S.grip.L.o, 8], [S.grip.R.o, 8]] } }),
   gear: S => dumbbells(S) })
 
@@ -48,7 +48,7 @@ move('cable-lateral-raise', { on: 'sideDelt:L / traps:L', cam: [24, 9], ref: 'St
 
 // 手肘贴着身侧弯 90 度不动，前臂像开门一样从肚子前转到外面
 const midR = tower({ x: -7, z: 2.4, h: 11, top: 16, face: -90 })
-move('cable-external-rotation', { on: 'rearDelt:L / midBack:L', cam: [22, 24], ref: 'External_Rotation_with_Cable', tempo: [1.5, .6, 2.2, .4],
+move('cable-external-rotation', { on: 'rearDelt:L / midBack:L~', cam: [22, 24], ref: 'External_Rotation_with_Cable', tempo: [1.5, .6, 2.2, .4],
   pose: t => { const a = mix(-47, 44, t); return { hips: [0], chest: [0], armL: { aim: [.15, -1, .05], fold: [sin(a), 0, cos(a)], elbow: mix(91, 86, t), pron: 0 }, armR: { world: true, dir: [.2, -1, .02], elbow: 12, pron: 15, curl: .4 }, ...stand(1.3), balance: { z: .45 } } },
   gear: S => { const h = S.grip.L, to = add(h.o, mul(norm(sub(midR.pulley, h.o)), 1.1)); return [midR.parts, midR.pull(to, 4.36), dHandle(h, to)] } })
 

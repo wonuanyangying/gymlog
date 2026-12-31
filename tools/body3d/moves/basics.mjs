@@ -23,7 +23,7 @@ move('db-curl', { on: 'biceps / forearm', cam: [36, 8], ref: 'Dumbbell_Bicep_Cur
   gear: S => dumbbells(S) })
 
 // 蹲：到底时大腿和地面平行，膝盖顺着脚尖，杠始终在脚掌中间的正上方
-move('barbell-squat', { on: 'quads glutes / hams adductors lowBack abs', effort: 'back', cam: [42, 9], ref: 'Barbell_Squat',
+move('barbell-squat', { on: 'quads glutes / hams~ adductors lowBack abs~', effort: 'back', cam: [42, 9], ref: 'Barbell_Squat',
   pose: t => ({ root: [0, mix(8.72, 4.45, t), 0], hips: [mix(2, 36, t)], chest: [mix(6, 33, t)], head: [mix(3, 12, t)],
     ...arms(s => ({ on: 'chest', hand: [s * 3.45, 13.6, -.95], bar: [-s, 0, 0], pole: [s * 1.5, -1, -.6], fingers: [0, 1, -.7], soft: 20 })),
     ...legs(s => ({ foot: [s * 2, ANKLE, 0], out: 26 })), balance: { z: .5, loads: S => [[middle(S).o, 50]] } }),
@@ -49,6 +49,6 @@ move('romanian-deadlift', { on: 'hams glutes / lowBack forearm', effort: 'back',
   gear: S => dumbbells(S) })
 
 // 撑在地上：手掌平放用 flat；身体用 board 绕着前脚掌转，始终是一条直线
-move('push-up', { on: 'chest / frontDelt triceps abs', effort: 'back', cam: [58, 14], ref: 'Pushups',
+move('push-up', { on: 'chest / frontDelt triceps abs~', effort: 'back', cam: [58, 14], ref: 'Pushups',
   pose: t => { const p = mix(72.3, 88.6, t), z = -7.6; return { root: board(p, z, 58), hips: [p], chest: [p], head: [p - 12], ...arms(s => ({ ...flat(s, [s * 2.4, 0, 4.1], [s * .15, 0, 1]), pole: [s * .8, .4, -1], soft: 8 })), ...legs(s => toes(s * .8, z, 58, { pole: [0, -1, .2] })) } },
   gear: () => mat(-9, 6.5) })

@@ -126,6 +126,11 @@ private fun DayPanel(
         store.chooseDay(today, day.id)
         toToday()
     }
+    /** 只走了跑步机、只打了卡的，没有哪个部位可看。 */
+    @Composable
+    fun WorkedButton() {
+        if (summary.sets > 0) SecondaryButton(if (date == today) "看今天练了哪里" else "看这天练了哪里", Modifier.fillMaxWidth()) { close(); nav.open(Page.Worked(date)) }
+    }
     // 和今天本来就是同一份内容的，换过来等于没换
     val another = day?.takeIf { it.id != data.dayFor(today)?.id }
     when {
@@ -133,9 +138,13 @@ private fun DayPanel(
         date == today -> {
             store.backToPlan(today)?.let { (label, undo) -> SecondaryButton(label, Modifier.fillMaxWidth()) { undo(); close() } }
             if (!recorded) SecondaryButton(if (marked) "取消今天的打卡" else "只打卡，不记动作", Modifier.fillMaxWidth()) { mark(!marked) }
+            WorkedButton()
             if (nav.tab != Nav.TODAY) PrimaryButton("去今天的训练", onClick = toToday)
         }
-        recorded -> PrimaryButton("看记录，或者改") { close(); nav.open(Page.Past(date)) }
+        recorded -> {
+            PrimaryButton("看记录，或者改") { close(); nav.open(Page.Past(date)) }
+            WorkedButton()
+        }
         else -> {
             if (marked) SecondaryButton("取消打卡", Modifier.fillMaxWidth()) { mark(false) }
             else PrimaryButton("打卡，这天练了") { mark(true) }
@@ -148,7 +157,7 @@ private fun DayPanel(
     }
 }
 
-private fun relative(today: LocalDate, date: LocalDate) = when (ChronoUnit.DAYS.between(today, date)) {
+internal fun relative(today: LocalDate, date: LocalDate) = when (ChronoUnit.DAYS.between(today, date)) {
     0L -> "今天，"
     1L -> "明天，"
     -1L -> "昨天，"

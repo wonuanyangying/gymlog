@@ -312,7 +312,7 @@ private fun readGuide(exercise: JsonObject, id: String, name: String): Guide? {
 }
 
 private val PART_WORDS = mapOf(
-    "胸" to "胸", "背" to "背", "肩" to "肩", "三角肌" to "肩", "斜方" to "肩", "二头" to "手臂", "三头" to "手臂", "手臂" to "手臂", "前臂" to "手臂",
+    "胸" to "胸", "背" to "背", "肩" to "肩", "三角肌" to "肩", "斜方" to "肩", "二头" to "手臂", "三头" to "手臂", "手臂" to "手臂", "前臂" to "手臂", "大臂" to "手臂", "小臂" to "手臂",
     "股" to "腿和臀", "臀" to "腿和臀", "腿" to "腿和臀", "腹" to "核心", "核心" to "核心", "腰" to "核心", "竖脊" to "核心", "腘绳" to "腿和臀", "菱形" to "背",
 )
 

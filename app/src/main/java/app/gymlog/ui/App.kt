@@ -237,6 +237,7 @@ private fun PageContent(
         Page.EditPlan -> EditPlanPage(store, today, nav)
         is Page.EditDay -> EditDayPage(store, today, page.weekday, nav)
         is Page.Past -> PastDayPage(store, today, page.date, nav)
+        is Page.Worked -> WorkedPage(store.data, today, page.date, nav::back)
         is Page.Profile -> ProfilePage(users, store, page.adding, nav::back, leaveFor, deleteUser)
         is Page.Supplements -> SupplementPage(store, page.adding, nav::back)
         is Page.BodyLog -> BodyLogPage(store, today, page.kind, nav::back)

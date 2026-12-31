@@ -67,13 +67,19 @@ class Move private constructor(info: MoveInfo, internal val numbers: ShortArray)
     companion object {
         private val loaded = ConcurrentHashMap<String, Move>()
 
-        /** 没有这个动作的 3D 数据就返回 null，例如 AI 新加的冷门动作。文件开头是一段 json，后面是 16 位整数。 */
-        fun load(context: Context, id: String): Move? = loaded[id] ?: try {
-            val data = ByteBuffer.wrap(context.assets.open("body3d/moves/$id.bin").use { it.readBytes() }).order(ByteOrder.LITTLE_ENDIAN)
+        /** 没有这个动作的 3D 数据就返回 null，例如 AI 新加的冷门动作。 */
+        fun load(context: Context, id: String): Move? = read(context, "moves/$id")
+
+        /** “练了哪里”那张图用的站姿，不发力。 */
+        fun stand(context: Context): Move? = read(context, "stand")
+
+        /** 文件开头是一段 json，后面是 16 位整数。 */
+        private fun read(context: Context, path: String): Move? = loaded[path] ?: try {
+            val data = ByteBuffer.wrap(context.assets.open("body3d/$path.bin").use { it.readBytes() }).order(ByteOrder.LITTLE_ENDIAN)
             val text = ByteArray(data.getInt()).also(data::get)
             data.position((data.position() + 3) / 4 * 4)
             val numbers = data.asShortBuffer().let { b -> ShortArray(b.remaining()).also { b.get(it) } }
-            Move(AssetJson.decodeFromString(MoveInfo.serializer(), text.decodeToString()), numbers).also { loaded[id] = it }
+            Move(AssetJson.decodeFromString(MoveInfo.serializer(), text.decodeToString()), numbers).also { loaded[path] = it }
         } catch (_: IOException) {
             null
         }
@@ -83,9 +89,11 @@ class Move private constructor(info: MoveInfo, internal val numbers: ShortArray)
 /**
  * 实时 3D 人体。自带渲染线程，离开屏幕就停。用 TextureView，能跟着列表滚动、能裁圆角。
  * [yaw] 是用户拖动转过的角度，[speed] 是播放速度，0 为暂停。显卡驱动不支持时调 [onFail]，不让 app 跟着闪退。
+ * [sides] 有几个角度就并排画几个人，各转这么多度。[lit] 是每块肌肉多亮，写法和 [Move.active] 一样，不写就用动作自己的。
  */
 class Body3DView(
-    context: Context, private val move: Move, private val background: FloatArray, private val gearDark: FloatArray, private val onFail: () -> Unit,
+    context: Context, private val move: Move, private val background: FloatArray, private val gearDark: FloatArray,
+    private val sides: FloatArray = floatArrayOf(0f), private val onFail: () -> Unit,
 ) : TextureView(context), TextureView.SurfaceTextureListener {
     /** 暂停时还要补画几帧。改尺寸后的头一两帧仍落在旧尺寸的缓冲区里，只补一帧会缩在角落，所以每次补三帧。 */
     private val redraw = AtomicInteger(REDRAW_FRAMES)
@@ -95,6 +103,8 @@ class Body3DView(
     @Volatile var yaw = 0f
         set(value) { if (field != value) { field = value; redraw.set(REDRAW_FRAMES) } }
     @Volatile var speed = 1f
+    @Volatile var lit: FloatArray? = null
+        set(value) { if (field !== value) { field = value; redraw.set(REDRAW_FRAMES) } }
     @Volatile private var surfaceWidth = 0
     @Volatile private var surfaceHeight = 0
     /** 正在画的线程；换成别的或 null，旧线程就自己收尾退出。 */
@@ -109,6 +119,7 @@ class Body3DView(
     override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
         surfaceWidth = width
         surfaceHeight = height
+        redraw.set(REDRAW_FRAMES)
         thread(start = false, name = "body3d") {
             try {
                 render(surface)
@@ -155,7 +166,7 @@ class Body3DView(
         var scene: Scene? = null
         try {
             check(EGL14.eglMakeCurrent(display, window, window, eglContext)) { "EGL 错误 ${EGL14.eglGetError()}" }
-            scene = Scene(context, background, gearDark)
+            scene = Scene(context, background, gearDark, sides)
             var clock = 0f
             var last = SystemClock.elapsedRealtimeNanos()
             while (worker === Thread.currentThread()) {
@@ -169,7 +180,7 @@ class Body3DView(
                 redraw.updateAndGet { maxOf(0, it - 1) }
                 clock += (now - last) / 1e9f * speed
                 last = now
-                scene.draw(move, clock, yaw, surfaceWidth, surfaceHeight)
+                scene.draw(move, lit ?: move.active, clock, yaw, surfaceWidth, surfaceHeight)
                 if (!EGL14.eglSwapBuffers(display, window)) break
                 // 最多约 60 帧
                 val left = 16 - (SystemClock.elapsedRealtimeNanos() - now) / 1_000_000
@@ -205,7 +216,7 @@ private const val MAX_BONES = 60
 private const val MAX_GROUPS = 20
 
 /** 模型、器械和着色器。只在渲染线程里用。 */
-private class Scene(context: Context, private val background: FloatArray, gearDark: FloatArray) {
+private class Scene(context: Context, private val background: FloatArray, gearDark: FloatArray, private val sides: FloatArray) {
     /** 哑铃、杠铃片、把套是近黑色，深色底上要提亮才看得见。 */
     private val gearColors = GEAR_COLORS.copyOf().also {
         for ((i, lift) in listOf(0 to 0f, 2 to 0.07f, 6 to 0.11f)) it[i] = FloatArray(3) { k -> gearDark[k] + lift }
@@ -254,41 +265,59 @@ private class Scene(context: Context, private val background: FloatArray, gearDa
         glEnable(GL_DEPTH_TEST)
     }
 
-    /** 画第 [clock] 秒的样子，[turn] 是用户转过的角度。 */
-    fun draw(move: Move, clock: Float, turn: Float, width: Int, height: Int) {
-        glViewport(0, 0, width, height)
+    /** 画第 [clock] 秒的样子，[lit] 是每块肌肉多亮，[turn] 是用户转过的角度。 */
+    fun draw(move: Move, lit: FloatArray, clock: Float, turn: Float, width: Int, height: Int) {
         glClearColor(background[0], background[1], background[2], 1f)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT or GL_STENCIL_BUFFER_BIT)
-
-        val cam = move.cam
-        val yaw = Math.toRadians((cam[0] + turn).toDouble())
-        val pitch = Math.toRadians(cam[1].toDouble())
-        val back = floatArrayOf((sin(yaw) * cos(pitch)).toFloat(), sin(pitch).toFloat(), (cos(yaw) * cos(pitch)).toFloat())
-        val right = normalize(cross(floatArrayOf(0f, 1f, 0f), back))
-        val up = cross(back, right)
-        val aspect = width / height.toFloat()
-        val size = cam[5] / minOf(1f, aspect)
-        val distance = size * 3.2f
-        val eye = FloatArray(3) { cam[2 + it] + back[it] * distance }
-        val viewProjection = viewProjection(right, up, back, eye, distance, size, aspect)
-        val view = FloatArray(9) { floatArrayOf(right[it / 3], up[it / 3], back[it / 3])[it % 3] }
 
         val at = (clock / move.seconds).let { it - floor(it) } * move.frames
         pose(move, at)
         val frame = at.toInt().coerceAtMost(move.frames - 1)
         val work = move.work[frame] + (move.work[(frame + 1) % move.frames] - move.work[frame]) * (at - frame)
         glUseProgram(body.id)
-        glUniformMatrix3fv(body["uView"], 1, false, view, 0)
         glUniform4fv(body["uQuat"], MAX_BONES, turns, 0)
         glUniform4fv(body["uDual"], MAX_BONES, duals, 0)
-        glUniform1fv(body["uActive"], MAX_GROUPS * 2, move.active, 0)
+        glUniform1fv(body["uActive"], MAX_GROUPS * 2, lit, 0)
         glUniform1f(body["uWork"], work)
+        glUniform1f(body["uWaist"], if (sides.size > 1) 1f else 0f)
+        // 并排的几个人各占一竖条
+        sides.forEachIndexed { i, side ->
+            val left = width * i / sides.size
+            val each = width * (i + 1) / sides.size - left
+            glViewport(left, 0, each, height)
+            drawFrom(move, at, turn + side, each / height.toFloat(), width / height.toFloat())
+        }
+    }
+
+    /**
+     * 从 [turn] 这个角度画一个人和器械。[aspect] 是这一条的宽比高，[room] 是整个画面的。
+     * 人多高按整个画面来定：站着的人又高又窄，按自己那一条的宽度定，会缩得只剩一半。
+     */
+    private fun drawFrom(move: Move, at: Float, turn: Float, aspect: Float, room: Float) {
+        val cam = move.cam
+        val yaw = Math.toRadians((cam[0] + turn).toDouble())
+        val pitch = Math.toRadians(cam[1].toDouble())
+        val back = floatArrayOf((sin(yaw) * cos(pitch)).toFloat(), sin(pitch).toFloat(), (cos(yaw) * cos(pitch)).toFloat())
+        val right = normalize(cross(floatArrayOf(0f, 1f, 0f), back))
+        val up = cross(back, right)
+        val size = cam[5] / minOf(1f, room)
+        val distance = size * 3.2f
+        val eye = FloatArray(3) { cam[2 + it] + back[it] * distance }
+        val viewProjection = viewProjection(right, up, back, eye, distance, size, aspect)
+        val view = FloatArray(9) { floatArrayOf(right[it / 3], up[it / 3], back[it / 3])[it % 3] }
+        glUseProgram(body.id)
+        glUniformMatrix3fv(body["uView"], 1, false, view, 0)
         glUseProgram(gear.id)
         glUniformMatrix3fv(gear["uView"], 1, false, view, 0)
 
         // 先铺地垫，再把整个场景压扁在地上画几遍当影子，每遍光的方向错开一点，边缘就是软的，最后画人和器械
         drawGear(move, at, eye, viewProjection, SOLID) { it.color == MAT }
         if (cam[1] > 1f) {
+            // 并排的几个人像站在转盘上，光跟着镜头走，影子才都往同一边倒；也短一些，不伸到旁边那个人脚下
+            val several = sides.size > 1
+            val c = if (several) cos(yaw).toFloat() else 1f
+            val s = if (several) sin(yaw).toFloat() else 0f
+            val long = if (several) 0.4f else 1f
             glEnable(GL_STENCIL_TEST)
             glEnable(GL_BLEND)
             glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
@@ -297,7 +326,9 @@ private class Scene(context: Context, private val background: FloatArray, gearDa
             repeat(SHADOW_PASSES) { k ->
                 glStencilFunc(GL_NOTEQUAL, k + 1, 0xff) // 同一遍里每个点只染一次
                 val shift = (k / (SHADOW_PASSES - 1f) - 0.5f) * 0.16f
-                flatten(viewProjection, -0.34f + shift, 0.30f - shift * 0.8f)
+                val x = (-0.34f + shift) * long
+                val z = (0.30f - shift * 0.8f) * long
+                flatten(viewProjection, x * c + z * s, z * c - x * s)
                 drawPerson(shadowMatrix, SHADOW)
                 drawGear(move, at, eye, shadowMatrix, SHADOW) { it.color != MAT && it.color != WALL }
             }

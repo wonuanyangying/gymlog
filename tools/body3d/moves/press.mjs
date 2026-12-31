@@ -35,7 +35,7 @@ move('db-shoulder-press', { on: 'frontDelt sideDelt / triceps', cam: [30, 8], re
   gear: S => [upright.parts, dumbbells(S)] })
 
 // 杠从锁骨前贴着脸竖直往上，过了额头再到头顶正上方；头先往后让，再回来
-move('barbell-overhead-press', { on: 'frontDelt sideDelt / triceps abs glutes', cam: [48, 7], ref: 'Standing_Military_Press',
+move('barbell-overhead-press', { on: 'frontDelt sideDelt / triceps abs~ glutes~', cam: [48, 7], ref: 'Standing_Military_Press',
   pose: t => { const y = mix(14.95, 19.85, t), past = ramp(y, 15.9, 18.6), away = bump(ramp(y, 13.3, 18)); return { hips: [mix(-1, 1, past)], chest: [mix(-6, 1, past)], head: [mix(-4, 0, past) - 13 * away],
     ...arms(s => ({ hand: [s * 2.7, y, mix(1.5, .42, past)], bar: [-s, 0, 0], pole: [s * mix(1.2, .8, t), -1 + t * .6, mix(1.9, .4, ramp(t, 0, .6))], reach: mix(12, 0, t), fingers: [0, 1, mix(-.35, -.12, t)], soft: 7 })), ...stand(1.25, 8), balance: { z: .5, loads: S => [[middle(S).o, 25]] } } },
   gear: S => barbell(middle(S).o, X, { plates: [[1.9, .35]] }) })

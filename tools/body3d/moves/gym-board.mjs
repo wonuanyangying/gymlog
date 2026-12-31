@@ -12,6 +12,6 @@ const hole = ([x, , z], c) => cyl([x, .19, z], [x, .215, z], .13, c, .01), holes
 const fist = (s, w) => ({ hand: on(s, .04), bar: along(s), r: .2, fingers: [s * sin(IN) * sin(w), -cos(w), cos(IN) * sin(w)] })
 // 整个人像一块板绕着前脚掌转，脚跟也跟着往前滚：肩膀往前送，小臂才能一直接近竖直。boardAt 的膝盖弯着 12 度，身体往头那边挪 4 毫米腿就直了
 const plank = t => { const heel = mix(50, 68, 1 - (1 - t) ** 3), { root, pitch } = boardAt(mix(7.15, 3.4, t), TOE, heel); return { root: add(root, mul([0, cos(pitch), sin(pitch)], .037)), hips: [pitch], chest: [pitch], head: [pitch - 12], ...legs(s => toes(s * .8, TOE, heel, { pole: [0, -1, .2] })) } }
-move('handle-push-up', { on: 'chest / frontDelt triceps abs', effort: 'back', still: true, cam: [44, 16], ref: 'Pushups', thumb: .35, tempo: [2.3, .3, 1.3, .6],
+move('handle-push-up', { on: 'chest / frontDelt triceps abs~', effort: 'back', still: true, cam: [44, 16], ref: 'Pushups', thumb: .35, tempo: [2.3, .3, 1.3, .6],
   pose: t => ({ ...plank(t), ...arms(s => ({ ...fist(s, mix(18, 7.5, t) + 12 * bump(t)), pole: [s * mix(.6, .72, t), .4, -1], soft: 8 })) }),
   gear: () => [mat(-9, GZ - 1.5), box([0, .1, GZ], [3.15, .1, 1.25], 0, X, Y, .05), ...holes, ...both(handle)] })

@@ -13,14 +13,14 @@ move('pull-up', { on: 'lats / midBack biceps', cam: [150, 6], ref: 'Pullups',
   gear: () => pullBar(20.6) })
 
 // 四点跪撑：fourPoint 保证手臂伸直、手和膝盖不滑；抬起的手脚从“撑着”过渡到“伸直”，用 blend，lift 让它中途抬高一点不蹭地
-move('bird-dog', { on: 'lowBack abs / glutes:R frontDelt:L', cam: [62, 14], tempo: [1.5, 1, 1.5, .5], still: true,
+move('bird-dog', { on: 'lowBack abs / glutes:R frontDelt:L~', cam: [62, 14], tempo: [1.5, 1, 1.5, .5], still: true,
   pose: t => { const P = fourPoint({ hips: 92, chest: 88, arms: { armR: flat(-1, [-1.75, 0, 1]), armL: { blend: [{ ...flat(1, [1.75, .3 * hop(t / .4), 1]), pole: [.35, .1, -1] }, { elev: 174, plane: 80, elbow: 7, pron: 25, curl: .15 }, ramp(t, .04, 1)], lift: 14 } }, at: [5.4 + 0.201 * t, .95] })
     return { ...P, head: [76], legR: { blend: [P.legR, { flex: -2, knee: 5, ankle: 18 }, t], lift: 10 } } },
   gear: () => mat(-10.6, 4) })
 
 // 侧撑：身体向右倒（头朝 -x），右手肘在肩膀正下方，小臂朝身体前方；放下时髋碰地，撑起时是一条直线
 const SIDE_TOE = 8.15, UPPER = len(sub(bodyAt('foreArmL'), bodyAt('upArmL')))
-move('side-plank', { on: 'obliques:R / glutes:R sideDelt:R', cam: [14, 12], ref: 'Side_Bridge', tempo: [1.4, 1.8, 1.4, .5],
+move('side-plank', { on: 'obliques:R / glutes:R sideDelt:R~', cam: [14, 12], ref: 'Side_Bridge', tempo: [1.4, 1.8, 1.4, .5],
   // 脚和手肘都钉在原地，只有胯上下：先按脚算出胯在哪，再调上身斜多少，让肩膀到手肘正好一条大臂长
   pose: t => { const drop = 1 - t, tilt = mix(96, 76, t), elbow = [-4.88, .5, .6]
     const at = c => ({ hips: [0, 0, -tilt], chest: [0, 0, -c], head: [0, 0, -mix(c + 2, 76, t)], armR: onElbow([elbow[0], elbow[2]]), armL: { on: 'hips', ...flat(1, [1.5, 8.95, .15], [0, -.8, .6], X, { curl: .22, thumbUp: 24 }), pole: [1, .2, -.5] }, legR: { abd: 8.1 * drop, flex: 0, knee: 3, ankle: 4 }, legL: { abd: -8.1 * drop - 8, flex: 0, knee: 3, ankle: 4 } })
@@ -43,7 +43,7 @@ move('reverse-lunge', { on: 'quads:L glutes:L / hams:L adductors:L', keys: 56, e
 const back = plane([0, 2.75, -1.35], [0, .72, .69], X, 1.4, 5.5), D = norm([0, 1, 1]), start = [0, 8.85, 5.05], NEAR = 2.1
 const sled = o => { const q = add(o, [0, -.65, .65]); return [cyl(o, q, .2, 1), cyl(sub(q, mul(D, .6)), add(q, mul(D, .6)), .36, 1)] } // 滑车靠套筒挂在斜轨上
 const rest = box(add([0, 2.75, -1.35], add(mul([0, .69, -.72], 6.6), mul(back.n, .22))), [.95, .24, .75], 0, X, back.n, .16)
-move('leg-press', { on: 'quads glutes / adductors hams', effort: 'back', cam: [108, 10], ref: 'Leg_Press',
+move('leg-press', { on: 'quads glutes / adductors hams~', effort: 'back', cam: [108, 10], ref: 'Leg_Press',
   pose: t => { const f = sub(start, mul(D, NEAR * t)); return { root: [0, 3.5, 0], hips: [-44], chest: [-46], head: [-44], ...arms(s => ({ hand: [s * 2.35, 3.3, .4], bar: [0, 1, .75], pole: [s, -.1, -1] })), ...legs(s => ({ foot: [s * 1.8, f[1], f[2]], footRot: sole(mul(D, -1), 14, s), pole: [s * .3, 1, -.5], soft: 12 })), fit: [['torso', back, .1]] } },
   gear: (S, t) => { const f = sub(start, mul(D, NEAR * t)), n = mul(D, -1), c = add(f, mul(D, .86)); return [box(sub(back.o, add(mul(back.n, .3), [0, -2.2, 2.25])), [1.4, .3, 4.4], 0, X, back.n, .16), rest, box([0, 2.0, .75], [1.5, .3, 1.5], 0, X, [0, 1, -.3], .16), box(c, [3, .16, 2.4], 1, X, n), ...both(s => [cyl([s * 3.5, .9, -1.6], [s * 3.5, 13.4, 10.9], .2, 3), cyl(add(add(c, mul(D, 1.3)), [s * 2.6, 0, 0]), add(add(c, mul(D, 1.3)), [s * 5.3, 0, 0]), .22, 3), ...tube([add(c, [s * 2.6, 0, 0]), add(add(c, mul(D, 1.3)), [s * 2.6, 0, 0])], .2), ...sled(add(add(c, mul(D, 1.3)), [s * 3.5, 0, 0])), ...[0, .5].map(d => plate(add(add(c, mul(D, 1.3)), [s * (4.2 + d), 0, 0]), X, 1.8, .4)), cyl(add([s * 2.35, 3.3, .4], [0, -.48, -.36]), add([s * 2.35, 3.3, .4], [0, .48, .36]), .16, 6), ...tube([[s * 2.35, 2.95, .14], [s * 2.35, 1.6, .4], [0, 1.4, .6]], .14), ...tube([[s * 3.5, 13.4, 10.9], [s * 3.5, .2, 11.2], [s * 3.5, .2, -4.5], [s * 3.5, .9, -1.6]], .22)]), ...tube([[-3.5, 13.4, 10.9], [3.5, 13.4, 10.9]], .22), ...tube([[-3.5, .2, -4.5], [3.5, .2, -4.5]], .22), ...tube([[0, 5.6, -5.2], [0, .2, -4.5]], .22), ...tube([[0, 1.5, .6], [0, .2, 0], [0, .2, -4.5]], .2)] } })
 
@@ -59,7 +59,7 @@ move('crunch', { on: 'abs / obliques', cam: [62, 14], ref: 'Crunches', tempo: [1
   gear: () => mat(-8.5, 6.5) })
 
 // 静止动作 hold：小臂撑地，肩膀在手肘正上方
-move('plank', { on: 'abs / obliques glutes', cam: [62, 14], hold: true, ref: 'Plank',
+move('plank', { on: 'abs / obliques glutes~', cam: [62, 14], hold: true, ref: 'Plank',
   pose: () => { const { root, pitch, sh } = boardAt(2.86, -8.6, 62); return { root, hips: [pitch], chest: [pitch - 1], head: [pitch - 9], ...arms(s => onElbow([s * 1.75, sh[2] - .05], [-s * .06, 0, 1])), fit: [['prop', Y]], ...legs(s => toes(s * 1.1, -8.6, 62, { pole: [0, -1, .2] })) } },
   gear: () => mat(-10, 7.5) })
 // 周期动作 loop：前后摆臂用 plane: 90，elev 正数往前、负数往后

@@ -7,7 +7,8 @@ export const MOVES = {}, FRAMES = 30
 
 /**
  * 登记一个动作。
- *   on      发力的肌群，空格隔开；'chest / frontDelt triceps' 斜杠后面是辅助的，颜色浅一些；只有一侧在用力就写 'quads:L glutes:L'
+ *   on      发力的肌群，空格隔开；'chest / frontDelt triceps' 斜杠后面是辅助的，颜色浅一些；只有一侧在用力就写 'quads:L glutes:L'；
+ *           辅助的只是绷着稳住身体、抱住重物，或者只搭了一点力，名字后面加 ~（'quads glutes / hams~ abs~'）：示范里照样是浅色，“练了哪里”不算它练到
  *   cam     [水平角, 俯角, 放大倍数, 上移, 右移]，后三个可省；镜头会自动把整段动作框进去
  *   effort  'go' 往到位走的时候用力（推、拉、举），'back' 往回走的时候用力（蹲、硬拉往下是放）
  *   tempo   [去, 到位停, 回, 起始停]，单位秒。不写就按 effort 给默认的
@@ -22,7 +23,7 @@ export const MOVES = {}, FRAMES = 30
  *   wrist   手掌平放撑着的动作，check 里手腕往手背折的界限放宽到多少度，默认 105
  *   ref     对照照片的编号（free-exercise-db）
  */
-export function move(id, m) { if (MOVES[id]) throw Error('重复的动作 ' + id); const [on, aid = ''] = m.on.split('/').map(x => x.trim()), list = x => x ? x.split(/ +/) : []; MOVES[id] = { id, effort: 'go', ...m, on: list(on), aid: list(aid) } }
+export function move(id, m) { if (MOVES[id]) throw Error('重复的动作 ' + id); const [on, aid = ''] = m.on.split('/').map(x => x.trim()), list = x => x ? x.split(/ +/) : [], aids = list(aid), bare = x => x.replace('~', ''); MOVES[id] = { id, effort: 'go', ...m, on: list(on), aid: aids.map(bare), brace: aids.filter(x => x.endsWith('~')).map(bare) } }
 
 const TEMPO = { go: [1.25, .45, 1.95, .5], back: [1.85, .25, 1.3, .65] }
 /** 起步和收住都柔和，中间最快：人控制重量时的速度就是这样。 */

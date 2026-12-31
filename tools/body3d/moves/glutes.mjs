@@ -32,7 +32,7 @@ move('trap-bar-deadlift', { on: 'glutes quads / hams lowBack traps forearm', sti
   gear: S => trapBar(middle(S).o) })
 
 // 左腿站着微弯，右腿和躯干连成一条线，像跷跷板一样一起倒下去；哑铃竖直垂着
-move('single-leg-rdl', { on: 'hams:L glutes:L / lowBack calves:L', snap: 16, keys: 96, effort: 'back', cam: [70, 9], ref: 'Kettlebell_One-Legged_Deadlift', tempo: [2, .4, 1.6, .6],
+move('single-leg-rdl', { on: 'hams:L glutes:L / lowBack calves:L~', snap: 16, keys: 96, effort: 'back', cam: [70, 9], ref: 'Kettlebell_One-Legged_Deadlift', tempo: [2, .4, 1.6, .6],
   pose: (t, k) => ({ root: [-.2, keys(t, [[0, 8.78], [.05, 8.86], [.1, 8.87], [.17, 8.885], [.29, 8.927], [.43, 8.977], [.57, 9.015], [.71, 9.044], [.85, 9.069], [1, 9.091]]), 0], hips: [mix(2, 76, t), 0, 0], chest: [mix(2, 74, t)], head: [mix(2, 56, t)],
     ...arms(s => ({ world: true, dir: [mix(.17, .03, t), -1, mix(.05, -.28, t)], elbow: 7, pron: mix(10, 40, t), reach: mix(0, 4, t) })),
     legL: { foot: [.35, ANKLE, 0], out: 4 }, legR: { flex: mix(3, 0, t), abd: 1, knee: keys(t, [[0, 28], [.08, 42], [.32, 16], [1, 6]]), ankle: mix(-14, 6, t) }, balance: { z: .5, x: .3, loads: S => [[S.grip.L.o, 8], [S.grip.R.o, 8]] } }),
@@ -46,7 +46,7 @@ move('good-morning', { on: 'hams glutes / lowBack', effort: 'back', cam: [58, 9]
 
 // 壶铃先荡到两腿后面，胯猛地往前一顶，手臂像绳子一样被带到齐胸高
 const SW = { p: [[0, 60], [.22, 52], [.45, 28], [.65, 6], [.82, -3], [1, -3]], phi: [[0, -34], [.22, -23], [.45, -4], [.65, 26], [.82, 54], [1, 80]], hip: [[0, 8.34], [.22, 8.39], [.45, 8.57], [.65, 8.7], [.82, 8.74], [1, 8.74]] }
-move('kettlebell-swing', { on: 'glutes hams / lowBack abs', still: true, cam: [80, 9], ref: 'One-Arm_Kettlebell_Swings', tempo: [.85, .06, .95, .06],
+move('kettlebell-swing', { on: 'glutes hams / lowBack abs~', still: true, cam: [80, 9], ref: 'One-Arm_Kettlebell_Swings', tempo: [.85, .06, .95, .06],
   pose: t => { const p = keys(t, SW.p), phi = keys(t, SW.phi); return { root: [0, keys(t, SW.hip), 0], hips: [p], chest: [p - 1], head: [p * .55], ...arms(s => ({ ...sway(s, phi, p - 1, .42, keys(t, [[0, 5.809], [.12, 5.811], [.25, 5.814], [.4, 5.807], [.55, 5.809], [.7, 5.83], [.82, 5.86], [.92, 5.901], [1, 5.921]])), bar: [-s, 0, 0], pole: [s, -.2, -.5] })), ...legs(s => ({ foot: [s * 2.6, ANKLE, 0], out: 24, pole: [s * .6, 0, 1] })), balance: { z: .45, loads: S => [[middle(S).o, 8]] } } },
   gear: S => { const m = middle(S), sh = mul(add(S.P.upArmL, S.P.upArmR), .5); return bell(m.o, m.g, sub(m.o, sh)) } })
 
@@ -60,13 +60,13 @@ move('kettlebell-deadlift', { on: 'glutes hams / quads lowBack', still: true, th
 const cross = flatBench({ y: 4.2, z0: -4.6, z1: 4.6 }), across = shift(turn(cross.parts, 90), [0, 0, -5.4]), EDGE = [0, 4.2, -4.3], RAIL = -.05
 /** 上背贴着凳边、杠正好在轨道上时髋在哪。w 是凳边抵着的背部高度，跟着解出来，只差两三厘米。 */
 const thrust = (p, lean, bar) => { const off = mv(euler([p]), sub(bar, bodyAt('hips')))[2], z = w => pivot(EDGE, [0, w, -1.32], lean)[2] + off - RAIL, a = z(12), b = z(13); return pivot(EDGE, [0, 12 - a / (b - a), -1.32], lean) }
-move('smith-hip-thrust', { on: 'glutes / hams abs', cam: [52, 11], ref: 'Barbell_Hip_Thrust', tempo: [1.2, 1.1, 1.9, .4],
+move('smith-hip-thrust', { on: 'glutes / hams abs~', cam: [52, 11], ref: 'Barbell_Hip_Thrust', tempo: [1.2, 1.1, 1.9, .4],
   pose: t => { const p = mix(-50, -89, t), c = mix(-53, -87, t), at = [mix(9.55, 8.85, t), mix(2.3, 1.46, t)]; return { root: thrust(p, mix(p, c, .5), [0, ...at]), hips: [p], chest: [c], head: [mix(-26, -52, t)],
     ...arms(s => ({ on: 'hips', hand: [s * 3.3, ...at], bar: [-s, 0, 0], pole: [s, -.2, -.5], soft: 16 })), ...legs(s => ({ foot: [s * 1.55, ANKLE, 3.75], out: 12, pole: [s * .1, 1, .1] })) } },
   gear: S => { const m = middle(S).o; return [across, smith(RAIL, m[1], { top: 13.5, plates: [[1.3, .45]] }), cyl(add(m, [-1.9, 0, 0]), add(m, [1.9, 0, 0]), .38, 6, .2)] } })
 
 // 左脚踩地把屁股顶起来，右腿一直伸直、大腿和左大腿平行
-move('single-leg-glute-bridge', { on: 'glutes:L / hams:L abs', cam: [66, 12, .92], ref: 'Single_Leg_Glute_Bridge', tempo: [1.2, 1.1, 1.9, .4],
+move('single-leg-glute-bridge', { on: 'glutes:L / hams:L abs~', cam: [66, 12, .92], ref: 'Single_Leg_Glute_Bridge', tempo: [1.2, 1.1, 1.9, .4],
   pose: t => { const p = mix(-90, -121, t), c = mix(-90, -114, t), r = pivot([0, .06, -5.2], [0, 13, -1.25], mix(p, c, .6)); return { root: r, hips: [p], chest: [c], headOn: FLOOR, fit: [['chest', FLOOR, .1]],
     ...arms(s => flat(s, [s * 2.6, 0, -.08], [s * .08, 0, 1], Y, { pole: [s, .15, -.2], soft: 8, shrug: mix(3, -8, t) })), legL: { foot: [.95, ANKLE, 2.6], out: 4, pole: [.08, 1, .2] }, legR: { flex: mix(50, 8, t), abd: 0, knee: 6, ankle: 6 } } },
   gear: () => mat(-10.2, 6.4) })
@@ -84,7 +84,7 @@ move('cable-kickback', { on: 'glutes:L / hams:L lowBack', cam: [112, 10], ref: '
   gear: S => { const a = S.P.footL, d = norm(sub(S.P.shinL, a)), c = add(a, mul(d, .45)), ring = add(c, mul(norm(sub(front.pulley, c)), .75)); return [front.parts, front.pull(ring, 4), cyl(add(c, mul(d, -.25)), add(c, mul(d, .25)), .56, 0, .06), ball(ring, .13, 3), cyl([-2.9, RAILH, RAILZ], [2.4, RAILH, RAILZ], .16, 6), ...both(s => tube([[.5 + s * .85, RAILH, RAILZ], [.5 + s * .85, RAILH, 7.3]], .13))] } })
 
 // 四点跪撑，左膝一直弯着直角，脚底朝天花板蹬，大腿抬到和身体一条线
-move('donkey-kick', { on: 'glutes:L / hams:L abs', cam: [66, 12], ref: 'Glute_Kickback', tempo: [1.3, .8, 1.6, .4], still: true,
+move('donkey-kick', { on: 'glutes:L / hams:L abs~', cam: [66, 12], ref: 'Glute_Kickback', tempo: [1.3, .8, 1.6, .4], still: true,
   pose: t => { const P = fourPoint({ hips: 91, chest: 88, arms: arms(s => flat(s, [s * 1.75, 0, 1])) }); return { ...P, head: [74], legL: { ...P.legL, flex: mix(P.legL.flex, -4, t), knee: mix(P.legL.knee, 88, t), ankle: mix(P.legL.ankle, 4, ramp(t, 0, .7)), toe: mix(P.legL.toe, 0, t) } } },
   gear: () => mat(-10.6, 4) })
 
@@ -95,6 +95,6 @@ const HU = [4, 50, -11.5], open = a => { const T = mm(axis(X, -HU[1]), axis(Z, H
 move('clamshell', { on: 'glutes:L', cam: [16, 22], tempo: [1.4, .8, 1.8, .4], still: true,
   pose: t => ({ ...SIDE(), legR: { flex: 50, abd: 0, knee: 90, ankle: 10 }, legL: open(56 * t) }),
   gear: () => mat(-3.2, 3.8, 11) })
-move('side-lying-leg-raise', { on: 'glutes:L / obliques', cam: [16, 14], tempo: [1.4, .8, 1.9, .4], still: true,
+move('side-lying-leg-raise', { on: 'glutes:L / obliques~', cam: [16, 14], tempo: [1.4, .8, 1.9, .4], still: true,
   pose: t => ({ ...SIDE(), legR: { flex: 25, abd: 0, knee: 45, ankle: 10 }, legL: { flex: -2, abd: mix(-7, 38, t), rot: 0, knee: 4, ankle: 0 } }),
   gear: () => mat(-3.2, 3.8, 11) })

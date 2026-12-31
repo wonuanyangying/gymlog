@@ -51,7 +51,7 @@ move('battle-rope', { on: 'frontDelt abs / forearm quads lats', cam: [58, 12, .8
     return [cyl(add(h.o, mul(h.g, -1.5)), add(h.o, mul(h.g, .6)), .21, 6, .1), ...tube(P, .19, 2).map(g => ({ ...g, aside: 1 }))] })] })
 
 // 哑铃的后头搭在肩膀前面、手肘在身前下方；快站直时顺着腿的劲推过头顶。回来分两步：先站着把哑铃收回肩上，再往下蹲
-move('db-thruster', { on: 'quads glutes frontDelt / triceps abs', cam: [40, 8], ref: 'Kettlebell_Thruster', tempo: [2.4, .35, 2.9, .3],
+move('db-thruster', { on: 'quads glutes frontDelt / triceps abs~', cam: [40, 8], ref: 'Kettlebell_Thruster', tempo: [2.4, .35, 2.9, .3],
   pose: (t, k) => { const back = k.v < 0, up = ramp(t, 0, back ? .5 : .64), press = ramp(t, back ? .36 : .32, 1) ** 1.2; return { root: [0, mix(4.55, 8.74, up), 0], hips: [mix(28, 1, up)], chest: [mix(18, 0, up)], head: [mix(6, 0, up)],
     ...arms(s => ({ on: 'chest', hand: [s * mix(2.15, 1.95, press), mix(14.6, 19.88, press), mix(1.55, .95, press)], bar: [-s * .3 * press, mix(-.1, 0, press), -1], pole: [s * mix(.55, .9, press), mix(-.6, -.45, press), mix(1, .4, press)], fingers: [0, 1, -.1 * (1 - press)], soft: 9 })), ...stand(2.1, 20), balance: { z: .5, loads: S => [[S.grip.L.o, 8], [S.grip.R.o, 8]] } } },
   gear: S => dumbbells(S, .56) })

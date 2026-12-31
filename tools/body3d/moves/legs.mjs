@@ -5,19 +5,19 @@ import { add, sub, mul, mix, mv, bump, hop, ramp, X, Y, Z } from '../math.mjs'
 import { flatBench, dumbbell, dumbbells, box, cyl, tube, step, turn, shift, face } from '../gear.mjs'
 
 // 蹲下时手臂抬平，帮身体保持平衡；大腿到水平，膝盖顺着脚尖
-move('air-squat', { on: 'quads glutes / adductors abs', effort: 'back', cam: [44, 9], ref: 'Bodyweight_Squat',
+move('air-squat', { on: 'quads glutes / adductors abs~', effort: 'back', cam: [44, 9], ref: 'Bodyweight_Squat',
   pose: (t, k) => ({ root: [0, mix(8.74, 4.5, t), 0], hips: [mix(1, 34, t)], chest: [mix(1, 29, t)], head: [mix(0, 9, t)],
     ...arms(s => ({ world: true, plane: mix(60, 86, t), elev: mix(8, 88, k.lag(.05)), elbow: mix(10, 8, t), pron: mix(18, 62, t), curl: .25, ext: mix(0, 6, t) })), ...stand(1.95, 20), balance: { z: .5 } }) })
 
 // 双手托着哑铃上面那片，贴在胸口；上身比杠铃深蹲更直，手肘落在膝盖内侧
-move('goblet-squat', { on: 'quads glutes / abs midBack biceps', effort: 'back', cam: [38, 9], ref: 'Goblet_Squat',
+move('goblet-squat', { on: 'quads glutes / abs~ midBack~ biceps~', effort: 'back', cam: [38, 9], ref: 'Goblet_Squat',
   pose: t => ({ root: [0, mix(8.72, 4.4, t), 0], hips: [mix(1, 29, t)], chest: [mix(-1, 20, t)], head: [mix(0, 6, t)],
     ...arms(s => ({ on: 'chest', hand: [0, 12.95, 2.12], r: .64, bar: [s * .5, 1, 0], pole: [s * .1, -1, 0], soft: 30 })), ...stand(2.05, 22), balance: { z: .5, loads: S => [[S.grip.L.o, 14]] } }),
   gear: S => { const u = mv(S.R.chest, Y); return dumbbell(sub(S.grip.L.o, mul(u, .74)), u, .66) } })
 
 // 前后脚都不动，身体竖直上下；到底前后膝盖都接近直角
 const FRONT = 2.9, REAR = -4.55
-move('split-squat', { on: 'quads:L glutes:L / adductors:L calves:L abs', effort: 'back', cam: [62, 8], ref: 'Split_Squats',
+move('split-squat', { on: 'quads:L glutes:L / adductors:L calves:L~ abs~', effort: 'back', cam: [62, 8], ref: 'Split_Squats',
   pose: t => ({ root: [0, mix(8.05, 4.86, t), mix(-.7, -.95, t)], hips: [mix(6, 6, t)], chest: [mix(3, 5, t)], ...hang(), legL: { foot: [1.06, ANKLE, FRONT], out: 4 }, legR: toes(-1.06, REAR, mix(50, 70, t), { pole: [-.04, -.25, 1] }) }) })
 
 // 后脚脚背搭在凳上，前脚踩稳；胯往下往后坐，前面大腿到水平
@@ -27,13 +27,13 @@ move('bulgarian-split-squat', { on: 'quads:L glutes:L / adductors:L', effort: 'b
   gear: () => behind })
 
 // 往前迈一大步，脚跟先落地，踩稳了再下沉，然后蹬回来。后脚脚尖留在原地
-move('lunge', { on: 'quads:L glutes:L / hams:L abs', keys: 56, effort: 'back', cam: [60, 8], ref: 'Dumbbell_Lunges', tempo: [2.1, .3, 1.7, .5],
+move('lunge', { on: 'quads:L glutes:L / hams:L abs~', keys: 56, effort: 'back', cam: [60, 8], ref: 'Dumbbell_Lunges', tempo: [2.1, .3, 1.7, .5],
   pose: t => { const go = ramp(t, 0, .62), down = ramp(t, .3, 1), tip = 17 * ramp(t, .1, .4) * (1 - ramp(t, .5, .8)), [y, z] = keys(t, [[0, [8.74, 0]], [.3, [8.4, 1.5]], [.6, [7.05, 3.3]], [1, [4.95, 3.9]]]); return { root: [0, y, z], hips: [mix(1, 6, down)], chest: [mix(1, 5, down)], ...hang(),
     legL: { foot: [1.0, ANKLE + 1.0 * hop(go) + .009 * tip, mix(0, 8.05, go)], footRot: [-tip, 4, 0] }, legR: toes(-1.0, 1.42, mix(0, 68, ramp(t, .1, .9)), { pole: [-.04, -.3, 1] }) } } })
 
 // 先把重心移到箱子上的脚，地上那只脚只踮着、不蹬；再由上面那条腿把身体带上去，另一只脚跟着踩上箱子
 const crate = box([0, 1.75, 3.5], [2.9, 1.75, 2.4], 6, X, Y, .12), UP = 3.5 + ANKLE
-move('step-up', { on: 'quads:L glutes:L / calves:L', thumb: .31, cam: [58, 9], ref: 'Dumbbell_Step_Ups', tempo: [2.1, .5, 2.4, .5],
+move('step-up', { on: 'quads:L glutes:L / calves:L~', thumb: .31, cam: [58, 9], ref: 'Dumbbell_Step_Ups', tempo: [2.1, .5, 2.4, .5],
   pose: t => { const [y, z, p] = keys(t, [[0, [ANKLE, -.95, 0]], [.1, [.98, -.77, 12]], [.24, [1.29, -.45, 28]], [.4, [2.5, -.7, 36]], [.54, [3.8, -.75, 34]], [.8, [UP + .8, 1.4, 12]], [1, [UP, 2.95, 0]]]); return { root: [keys(t, [[0, .35], [.24, .82], [.6, .85], [.82, .75], [1, 0]]), mix(8.5, 12.31, ramp(t, 0, .95)), keys(t, [[0, .7], [.25, 1.4], [.5, 1.95], [1, 2.75]])], hips: [mix(12, 1, t) + 9 * bump(t)], chest: [mix(10, 1, t) + 6 * bump(t)], head: [mix(4, 0, t)], ...hang(),
     legL: { foot: [1.0, UP, 2.95], out: 8, pole: [0, 0, 1] }, legR: { foot: [-1.0, y, z], footRot: [p, -5, 0], pole: [-.05, 0, 1] } } },
   gear: () => crate })

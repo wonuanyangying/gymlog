@@ -14,13 +14,13 @@ const toward = (S, T, d = 1.9) => { const o = middle(S).o; return add(o, mul(nor
 
 // 滑轮在左边、和胸口一样高；两手从胸口往正前方推直，身体不被拉过去
 const PT = tower({ x: 9.2, z: 4.4, h: 12.4, top: 19, face: 90 })
-move('pallof-press', { on: 'obliques abs / glutes', cam: [-34, 10], ref: 'Pallof_Press', tempo: [1.5, 1.2, 1.7, .5],
+move('pallof-press', { on: 'obliques abs / glutes~', cam: [-34, 10], ref: 'Pallof_Press', tempo: [1.5, 1.2, 1.7, .5],
   pose: t => ({ root: [0, 8.62, 0], hips: [3], chest: [3], head: [1], ...stack2([0, mix(12.0, 12.6, t), mix(2.1, 5.85, t)], [0, 1, 0], s => ({ on: 'chest', pole: [s * mix(.75, .6, t), -1, -.2], soft: 9, dev: 0, reach: mix(-3, s > 0 ? -5 : 3, t) })), ...stand(2.1, 10), balance: { z: .5 } }),
   gear: S => { const to = toward(S, PT); return [PT.parts, PT.pull(to, 5.4), longD(S, to)] } })
 
 // 滑轮在左上方，躯干带着两条手臂往右下方转；左脚跟抬起来跟着转
 const WT = tower({ x: 9.4, z: 6.8, h: 18.4, top: 20.5, face: 90 })
-move('cable-woodchop', { on: 'obliques / abs lats glutes', cam: [14, 10], ref: 'Standing_Cable_Wood_Chop', tempo: [1.3, .4, 1.9, .5],
+move('cable-woodchop', { on: 'obliques / abs lats glutes~', cam: [14, 10], ref: 'Standing_Cable_Wood_Chop', tempo: [1.3, .4, 1.9, .5],
   pose: (t, k) => { const c = t, a = k.lag(.06), up = mix(26, -40, a); return { root: [mix(.35, -.45, t), mix(8.6, 8.0, t), 0], hips: twisted(mix(2, 10, t), mix(20, -25, t)), chest: twisted(mix(-2, 18, t), mix(44, -34, c)), head: [mix(-4, 14, t), mix(34, -32, t), 0],
     ...arms(s => { const u = [0, cos(up), -sin(up)]; return { on: 'chest', hand: add([mix(0, -.05, t), 13.3 + mix(5.8, 5.5, t) * sin(up), .4 + mix(5.8, 5.45, t) * cos(up)], mul(u, s * .5)), bar: u, pole: s > 0 ? [mix(.8, -.4, t), -1, mix(-.1, -1.2, t)] : [-.8, -1, -.1], soft: s > 0 ? mix(10, 22, t) : 10, reach: 4 } }),
     legL: onBall(1, 2.2, .9, { heel: mix(0, 34, ramp(t, .2, 1)), out: mix(14, -28, t), pole: [mix(.3, -.45, t), 0, 1] }), legR: onBall(-1, -2.0, .9, { heel: mix(22, 0, ramp(t, 0, .7)), out: mix(-12, 16, t), pole: [mix(.3, -.35, t), 0, 1] }) } },
@@ -41,7 +41,7 @@ function gait(s, p, w = .8) {
   const at = add([s * w, ANKLE + lift, z + .1], sub(pivot, mv(euler([a]), pivot)))
   return { foot: at, footRot: [a, s * 5, 0], toeRot: [a > 0 ? a * (p < DUTY ? 0 : ramp(sw, 0, .35)) : a, s * 5, 0], pole: [s * .06, 0, 1], soft: 5 }
 }
-move('farmer-walk', { on: 'forearm traps / obliques glutes', cam: [38, 9], loop: 1.35, ref: 'Farmers_Walk', thumb: .1, belt: t => [0, -STRIDE / DUTY * t],
+move('farmer-walk', { on: 'forearm traps / obliques glutes~', cam: [38, 9], loop: 1.35, ref: 'Farmers_Walk', thumb: .1, belt: t => [0, -STRIDE / DUTY * t],
   pose: t => { const c = Math.cos(4 * Math.PI * (t - .3)), w = Math.sin(2 * Math.PI * (t - .05)); return { root: [.16 * Math.sin(2 * Math.PI * (t - .05)), 8.76 + .09 * c, -.42], hips: [3, -4 * Math.cos(2 * Math.PI * t), 0], chest: [2, 3 * Math.cos(2 * Math.PI * t), 0], head: [0, 0, 0],
     ...arms(s => ({ world: true, dir: [.2, -1, .03 - .05 * s * Math.cos(2 * Math.PI * (t - .06))], elbow: 6, pron: 5 })), legL: gait(1, t), legR: gait(-1, t + .5) } },
   gear: (S, t) => [lane(t, { L: STRIDE / DUTY / 2 }), dumbbells(S, .78)] })

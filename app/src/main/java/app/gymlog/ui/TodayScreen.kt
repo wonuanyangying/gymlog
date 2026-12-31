@@ -245,7 +245,7 @@ fun DayList(
         }
         if (summed) item {
             var timing by remember { mutableStateOf(false) }
-            DaySummaryCard(data, date, if (live) "今天" else date.monthDay(), left) { timing = true }
+            DaySummaryCard(data, date, if (live) "今天" else date.monthDay(), left, onTime = { timing = true }) { nav.open(Page.Worked(date)) }
             if (timing) if (live) TodayMinutesSheet(store, date) { timing = false } else PastMinutesSheet(store, date) { timing = false }
         }
         item {

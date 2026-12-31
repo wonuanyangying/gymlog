@@ -23,6 +23,8 @@ sealed interface Page {
     data class EditDay(val weekday: Int) : Page
     /** 补打卡或修改过去某一天。 */
     data class Past(val date: LocalDate) : Page
+    /** 某一天练了哪里，那一周的也能看。 */
+    data class Worked(val date: LocalDate) : Page
     /** 改自己的头像和昵称；adding 时是加一个用户。 */
     data class Profile(val adding: Boolean) : Page
     /** 管理补剂。adding 是一进来就加一种。 */

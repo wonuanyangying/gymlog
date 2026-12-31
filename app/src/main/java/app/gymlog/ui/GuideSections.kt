@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -74,13 +75,14 @@ fun Guide.hasText() = listOf(primary, secondary, feel, tip).any { it.isNotBlank(
 fun GuideSections(guide: Guide, hasMove: Boolean) {
     val colors = MiuixTheme.colorScheme
     // 拉伸是把肌肉拉开，泡沫轴是压着肌肉滚，都不是用力，叫法要换
-    val stretch = guide.part == "拉伸"
+    val stretch = guide.part == "拉伸" || guide.id == "slant-calf" // 斜板拉小腿归在热身里，做的也是拉伸
     val roll = "泡沫轴" in guide.gear
     val main = if (stretch) "主要拉开" else if (roll) "主要滚到" else "主要发力"
-    val also = if (stretch) "顺带拉到" else if (roll) "顺带用力" else "顺带练到"
+    // 不写“顺带练到”：里面有只是绷着、搭把手的，“练了哪里”那边不算练到
+    val also = if (stretch) "顺带拉到" else "顺带用力"
     if (guide.primary.isNotBlank() || guide.secondary.isNotBlank()) Section(if (stretch) "拉哪里" else if (roll) "滚哪里" else "练哪里") {
-        if (guide.primary.isNotBlank()) Muscle(main, guide.primary, main = true)
-        if (guide.secondary.isNotBlank()) Muscle(also, guide.secondary, main = false)
+        if (guide.primary.isNotBlank()) Muscle(main, guide.primary, WorkingMuscle, Type.heading)
+        if (guide.secondary.isNotBlank()) Muscle(also, guide.secondary, HelpingMuscle)
         if (hasMove && guide.primary.isNotBlank()) {
             Line(Modifier.padding(top = 8.dp, bottom = 10.dp))
             Hint(if (guide.secondary.isBlank()) "3D 里橙红色的，就是${main}的地方。" else "3D 里橙红色的是${main}的地方，浅橙色的是${also}的。")
@@ -112,21 +114,20 @@ fun Points(title: String, lines: List<String>, dot: Color = MiuixTheme.colorSche
     }
 }
 
-/** 3D 里主要发力的橙红和顺带练到的浅橙，说明里的圆点用同样的颜色。 */
-private val WorkingMuscle = Color(0xFFE2571F)
-private val HelpingMuscle = Color(0xFFF0B48C)
+/** 3D 里主要发力的橙红和顺带用力的浅橙，说明里、“练了哪里”里的圆点用同样的颜色。 */
+internal val WorkingMuscle = Color(0xFFE2571F)
+internal val HelpingMuscle = Color(0xFFF0B48C)
 
+/** 一行：圆点、小标题和是哪几块肌肉。 */
 @Composable
-private fun Muscle(label: String, text: String, main: Boolean) {
-    val colors = MiuixTheme.colorScheme
+internal fun Muscle(label: String, text: String, dot: Color, style: TextStyle = Type.body) =
     Row(Modifier.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(12.dp).background(if (main) WorkingMuscle else HelpingMuscle, CircleShape))
+        Box(Modifier.size(12.dp).background(dot, CircleShape))
         Column(Modifier.weight(1f)) {
             Hint(label)
-            Text(text, style = if (main) Type.heading else Type.body)
+            Text(text, style = style)
         }
     }
-}
 
 /** 编号徽章，步骤之间用细线连起来。 */
 @Composable

@@ -50,6 +50,7 @@ fun MeScreen(
         ProfileCard(users, nav, switchTo)
         TotalCard(data, today, trained)
         CalendarCard(store, today, trained, nav)
+        WorkedCard(data, today)
         BodyCard(data, editBody) { nav.open(Page.BodyLog(it)) }
         TimeCard(store, today)
         RecordCard(data) { nav.detail(it, records = true) }

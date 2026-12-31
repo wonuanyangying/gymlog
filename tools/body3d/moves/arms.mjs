@@ -25,19 +25,19 @@ move('cable-curl', { on: 'biceps / forearm', cam: [64, 8], ref: 'Standing_Biceps
 
 // 手肘贴在腰两侧，只有前臂往下压；快到底时两手往两边分开
 const high = tower({ z: 6.2, h: 17.6, top: 20 })
-move('cable-pushdown', { on: 'triceps / forearm abs', cam: [58, 8], ref: 'Triceps_Pushdown_-_Rope_Attachment',
+move('cable-pushdown', { on: 'triceps / forearm abs~', cam: [58, 8], ref: 'Triceps_Pushdown_-_Rope_Attachment',
   pose: t => ({ hips: [7], chest: [10], head: [6], ...arms(s => ({ elev: mix(14, 16, t), plane: mix(66, 86, t), rot: mix(-13, -6, t), elbow: mix(106, 10, t), pron: mix(4, 24, t ** 3), dev: mix(4, -6, t) })), ...stand(1.2), balance: { z: .55 } }),
   gear: S => { const k = add(middle(S).o, [0, 1.25, .55]); const top = add(high.pulley, [0, -.3, 0]), d = norm(sub(top, middle(S).o)), knot = add(middle(S).o, mul(d, 1.75)); return [high.parts, high.pull(knot, 3.2), rope(S, knot)] } })
 
 // 大臂贴着耳朵不动，哑铃从脑后正中间上下。两只手掌朝上，从下面托住上面那片铃片的内侧，哑铃靠自己的重量竖直垂着
 const cup = t => { const a = mix(112, 18.6, t), r = mix(3.3, 3.38, t); return [0, 16.2 + r * cos(a), .5 - r * sin(a)] }
-move('overhead-triceps-extension', { on: 'triceps / frontDelt sideDelt abs', cam: [118, 8], ref: 'Standing_Dumbbell_Triceps_Extension',
+move('overhead-triceps-extension', { on: 'triceps / frontDelt~ sideDelt~ abs~', cam: [118, 8], ref: 'Standing_Dumbbell_Triceps_Extension',
   pose: t => ({ hips: [1], chest: [mix(-2, 0, t)], head: [mix(4, 2, t)], ...arms(s => ({ on: 'chest', ...flat(s, add(cup(t), [s * .42, 0, .1]), [-s * .45, 0, -1], [0, -1, 0]), pole: [s * .34, 1, .5], soft: 7 })), ...stand(1.6, 14), balance: { z: .12, loads: S => [[S.grip.L.o, 8]] } }),
   gear: S => dumbbell(add(middle(S).o, [0, -.5, -.1]), Y, .6) })
 
 // 躺着，大臂朝天花板、略向头顶斜，只有前臂画弧，杠落到额头上方
 const bench = flatBench({ z0: -8.4, z1: 2.2 })
-move('skull-crusher', { on: 'triceps / forearm frontDelt', effort: 'back', cam: [70, 14], ref: 'EZ-Bar_Skullcrusher',
+move('skull-crusher', { on: 'triceps / forearm frontDelt~', effort: 'back', cam: [70, 14], ref: 'EZ-Bar_Skullcrusher',
   pose: t => { const arm = mix(8, 13, t), a = arm + mix(9, 100, t); return { root: [0, 5.3, .2], hips: [-90], arch: 5, chest: [-88], headOn: bench.top,
     ...arms(s => ({ on: 'chest', hand: [s * 1.35, 13.42 + 2.46 * sin(arm) + 3.46 * sin(a) - .32 * cos(a), .4 + 2.46 * cos(arm) + 3.46 * cos(a) + .32 * sin(a) + .05 * (1 - t) ** 3], bar: [-s, 0, 0], pole: [s * .16, -.45, 1], ext: 4, soft: 7 })),
     ...legs(s => ({ foot: [s * 2.1, ANKLE, 4.4], out: 20, pole: [s * .5, 1, .3] })), fit: [['torso', bench.top, .1]] } },

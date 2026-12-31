@@ -11,17 +11,17 @@ import { cyl, cable, ball, box, tube, tower, mat, pullBar, face, abWheel, stack,
 const hung = (p, h, z) => { let root = [0, 9, 0]; for (let i = 0; i < 8; i++) { const P = body().solve({ ...p, root }).P; root = add(root, [0, h - (P.upArmL[1] + P.upArmR[1]) / 2, z - (P.upArmL[2] + P.upArmR[2]) / 2]) } return { ...p, root } }
 const BAR = 22.4, onBar = arms(s => ({ hand: [s * 2.35, BAR, 0], bar: [-s, 0, 0], pole: [s, -.2, -.35], soft: 7 }))
 // 腿伸直抬到水平；骨盆往前上方卷，身体稍微后仰，重心还在杠下面
-move('hanging-leg-raise', { on: 'abs / quads forearm obliques', cam: [66, 6], ref: 'Hanging_Leg_Raise', tempo: [1.5, .4, 2.3, .5],
+move('hanging-leg-raise', { on: 'abs / quads~ forearm obliques', cam: [66, 6], ref: 'Hanging_Leg_Raise', tempo: [1.5, .4, 2.3, .5],
   pose: (t, k) => hung({ hips: [mix(3, -30, t)], arch: mix(2, -8, t), chest: [mix(2, -14, t)], head: [mix(0, 2, t)], ...onBar, ...legs(s => ({ flex: mix(2, 64, t), knee: mix(6, 9, t), abd: -4, ankle: mix(26, 18, t) })) }, mix(BAR - 6, BAR - 5.92, t), mix(-.05, -.75, t)),
   gear: () => pullBar(BAR) })
-move('hanging-knee-raise', { on: 'abs / quads forearm obliques', cam: [60, 6], ref: 'Hanging_Leg_Raise', tempo: [1.3, .5, 2, .5],
+move('hanging-knee-raise', { on: 'abs / quads~ forearm obliques', cam: [60, 6], ref: 'Hanging_Leg_Raise', tempo: [1.3, .5, 2, .5],
   pose: (t, k) => hung({ hips: [mix(3, -36, t)], arch: mix(2, -10, t), chest: [mix(2, -10, t)], head: [mix(0, 6, t)], ...onBar, ...legs(s => ({ flex: mix(3, 92, t), knee: mix(10, 108, k.lag(.05)), abd: mix(-3.8, -5.5, t), ankle: mix(24, 14, t) })) }, mix(BAR - 6, BAR - 5.92, t), mix(-.05, -.45, t)),
   gear: () => pullBar(BAR) })
 
 // 罗马椅：小臂压在两块软垫上，背靠竖垫，两脚悬空
 const POST = (S, s) => S.grip[s > 0 ? 'L' : 'R'].o
 const PAD = 12.3, backPad = plane([0, 12.4, -1.35], Z, X, 1.3, 2.6)
-move('captain-chair-knee-raise', { on: 'abs / quads obliques', cam: [48, 8], ref: 'Knee_Hip_Raise_On_Parallel_Bars', tempo: [1.3, .5, 2, .5],
+move('captain-chair-knee-raise', { on: 'abs / quads~ obliques', cam: [48, 8], ref: 'Knee_Hip_Raise_On_Parallel_Bars', tempo: [1.3, .5, 2, .5],
   pose: (t, k) => ({ root: [0, 10.6, -.4], hips: [mix(0, -26, ramp(t, .64, 1))], arch: mix(0, -6, ramp(t, .64, 1)), chest: [0], head: [mix(0, 8, t)], ...arms(s => ({ prop: [s * 2.35, PAD + .5, .2], fore: [0, .03, 1], bar: Y, shrug: -3 })),
     ...legs(s => ({ flex: mix(3, 95, 1 - (1 - t) ** 1.7), knee: mix(10, 100, k.lag(.05)), abd: mix(-3.8, -5.5, t), ankle: mix(24, 12, t) })), fit: [['prop', Y], ['torso', backPad, .1]] }),
   gear: S => [box([0, 12.4, -1.65], [1.3, 2.6, .3], 0, X, Y, .16),
@@ -42,23 +42,23 @@ function wheelArms(z) { return arms(s => ({ hand: [s * .95, WR, z], bar: [-s, 0,
 // ---------- 仰卧 ----------
 const ears = (s, more) => ({ on: 'head', hand: [s * 1.25, 15.75, -.1], bar: [s * .1, .75, -.65], fingers: [-s * .85, .5, -.3], curl: .2, pole: [s, -.3, .15], soft: 60, ...more })
 const beside = arms(s => flat(s, [s * 2.4, 0, 1.0], [s * .06, 0, 1], Y, { pole: [s, .15, -.2], soft: 8 }))
-move('bicycle-crunch', { on: 'abs obliques / quads', cam: [52, 20, .95], loop: 3, 
+move('bicycle-crunch', { on: 'abs obliques / quads~', cam: [52, 20, .95], loop: 3, 
   pose: t => { const w = Math.sin(2 * Math.PI * t), n = s => .5 + .5 * w * s; return { root: [0, 1.2, 0], hips: twisted(-92, w * 3), arch: -12, chest: twisted(-51, w * 46), head: twisted(-42, w * 38), ...arms(s => { const i = Math.max(0, -w * s); return ears(s, { pole: [s * mix(1, .4, i), mix(-.3, -.75, i), mix(.15, 1, i)] }) }),
     ...legs(s => ({ flex: mix(22, 120, n(s)), abd: mix(2, -7, n(s)), knee: mix(8, 116, n(s)), ankle: mix(20, 8, n(s)) })), fit: [['hips', FLOOR, .08]] } },
   gear: () => mat(-7.5, 9.5) })
 // 膝盖一直弯着，把骨盆一节一节卷离垫子，肩膀和上背不动
-move('reverse-crunch', { on: 'abs / obliques quads', cam: [64, 12], ref: 'Reverse_Crunch', tempo: [1.2, .5, 2, .4],
+move('reverse-crunch', { on: 'abs / obliques quads~', cam: [64, 12], ref: 'Reverse_Crunch', tempo: [1.2, .5, 2, .4],
   pose: t => hung({ hips: [mix(-90, -128, t)], arch: mix(0, -8, t), chest: [mix(-89, -94, t)], headOn: FLOOR, ...beside, ...legs(s => ({ flex: mix(88, 106, t), knee: 90, ankle: 10, abd: -2 })), fit: [['chest', FLOOR, .08]] }, .95, -4.7),
   gear: () => mat(-9, 6) })
 // 上身整个坐起来：骨盆也跟着转，和只抬肩胛的卷腹不同
-move('sit-up', { on: 'abs / quads', cam: [62, 12], ref: 'Sit-Up', tempo: [1.5, .4, 2.1, .4],
+move('sit-up', { on: 'abs / quads~', cam: [62, 12], ref: 'Sit-Up', tempo: [1.5, .4, 2.1, .4],
   pose: t => { const h = mix(-90, -18, ramp(t, .2, 1) * .8 + t * .2), c = mix(-89, -6, Math.sin(90 * t * Math.PI / 180)); return { root: [0, 1.2, mix(0, .35, t)], hips: [h], arch: -14 * Math.sin(Math.PI * t) - 6 * t, chest: [c], head: [c + 1 + 12 * Math.sin(Math.PI * t) + 6 * t], ...crossed(), ...legs(s => ({ foot: [s * 1.35, ANKLE, 5.7], out: 8, pole: [s * .22, 1, .1] })), fit: [['torso', FLOOR, .08]] } },
   gear: () => mat(-7.6, 7.6) })
 // 手脚一起往上，在身体上方碰到，像折刀合起来
-move('v-up', { on: 'abs / quads', cam: [68, 10], ref: 'Jackknife_Sit-Up', tempo: [1.2, .3, 1.8, .4],
+move('v-up', { on: 'abs / quads~', cam: [68, 10], ref: 'Jackknife_Sit-Up', tempo: [1.2, .3, 1.8, .4],
   pose: t => ({ root: [0, 1.2, 0], hips: [mix(-90, -50, t)], arch: mix(0, -12, t), chest: [mix(-88, -14, t)], head: [mix(-84, -6, t)], ...arms(s => ({ plane: mix(82, 97, t), elev: mix(177, 106, t), elbow: 7, pron: mix(20, 60, t), curl: .15 })), ...legs(s => ({ flex: mix(4, 100, t), knee: mix(4, 9, t), abd: -4, ankle: mix(28, 22, t) })), fit: [['hips', FLOOR, .08]] }),
   gear: () => mat(-9.5, 9.5) })
-move('hollow-hold', { on: 'abs / quads obliques', cam: [66, 10], hold: true,
+move('hollow-hold', { on: 'abs / quads~ obliques', cam: [66, 10], hold: true,
   pose: () => ({ root: [0, 1.2, 0], hips: [-96], arch: -10, chest: [-72], head: [-62], ...arms(s => ({ plane: 84, elev: 171, elbow: 7, pron: 20, curl: .15 })), ...legs(s => ({ flex: 11, knee: 4, abd: -4.2, ankle: 30 })), fit: [['torso', FLOOR, .08]] }),
   gear: () => mat(-9.5, 9.5) })
 
@@ -67,10 +67,10 @@ move('superman', { on: 'lowBack glutes / hams midBack', cam: [62, 12], ref: 'Sup
   pose: t => ({ root: [0, 1.1, 0], hips: [90], arch: mix(0, 10, t), chest: [mix(87, 74, t)], head: [mix(76, 64, t)], ...arms(s => ({ plane: 60, elev: mix(168, 166, t), elbow: 9, pron: 40, curl: .12 })), ...legs(s => ({ flex: mix(3.6, -10, t), knee: mix(2, 6, t), abd: 4, ankle: 48 })), fit: [['torso', FLOOR, .03]] }),
   gear: () => mat(-10.1, 9.5) })
 const TOE = -8.7, FT = toes(0, TOE).foot[2], hi = boardAt(5.38, TOE, 62)
-move('mountain-climber', { on: 'abs / quads frontDelt obliques', keys: 56, cam: [64, 10], loop: 1.3, thumb: .25, ref: 'Mountain_Climbers', still: true,
+move('mountain-climber', { on: 'abs / quads~ frontDelt~ obliques', keys: 56, cam: [64, 10], loop: 1.3, thumb: .25, ref: 'Mountain_Climbers', still: true,
   pose: t => { const w = s => Math.max(0, Math.sin(2 * Math.PI * t) * s) ** 1.2, b = w(1) + w(-1), up = 4 * b * (1 - b); return hung({ hips: [hi.pitch + 3 + b * 3 + up * 12], chest: [hi.pitch + 1 + b * 2], arch: -b * 5, head: [hi.pitch - 14], ...arms(s => flat(s, [s * 1.85, 0, hi.sh[2] - .35], [-s * .08, 0, 1])), ...legs(s => ({ blend: [{ ...toes(s * 1.05, TOE, 62, { pole: [0, -1, .2] }), soft: 12 }, { flex: 48 + hi.pitch + 6, knee: 136, ankle: 30, abd: 3 }, w(s)], lift: 30 })) }, hi.sh[1], hi.sh[2]) },
   gear: () => mat(-10, 6.6) })
-move('plank-shoulder-tap', { on: 'abs obliques / frontDelt triceps', cam: [38, 14], loop: 3.8, thumb: .25, still: true,
+move('plank-shoulder-tap', { on: 'abs obliques / frontDelt~ triceps~', cam: [38, 14], loop: 3.8, thumb: .25, still: true,
   pose: t => { const w = s => { const p = 2 * t - (s > 0 ? 0 : 1); return ramp(p, .08, .45) * (1 - ramp(p, .55, .92)) }, lean = Math.sin(2 * Math.PI * t); return { root: add(hi.root, [-.4 * Math.tanh(3 * lean) / Math.tanh(3), 0, 0]), hips: [hi.pitch], chest: [hi.pitch - 1], head: [hi.pitch - 10], ...arms(s => ({ blend: [flat(s, [s * 1.65, .24 * hop(w(s) / .5), hi.sh[2] - .35], [-s * .08, 0, 1]), { on: 'chest', ...flat(s, [-s * 1.1, 13.6, 1.1], [-s, .5, -.1], [s * .1, .2, 1]), pole: [s, -.6, .3], curl: .12 }, ramp(w(s), .06, 1)], lift: 14 })), ...legs(s => toes(s * 1.5, TOE, 62, { pole: [0, -1, .2] })) } },
   gear: () => mat(-10, 6.6) })
 

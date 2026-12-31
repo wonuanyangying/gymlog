@@ -5,8 +5,8 @@ import { PARENTS } from './rig.mjs'
 import { qmul, qinv, quat, cols, cross } from './math.mjs'
 /** 一个循环存多少个关键帧。动作快、步骤多的在动作里写 keys 加密。 */
 const KEYS = 40
-export function bake(id) {
-  const m = MOVES[id], F = play(m, m.keys ?? KEYS), B = body(), n = F.length, nums = [], P = v => Math.max(-32767, Math.min(32767, Math.round(v * 1000))), Q = v => Math.max(-32767, Math.min(32767, Math.round(v * 32767)))
+export function bake(id, m = MOVES[id]) {
+  const F = play(m, m.keys ?? KEYS), B = body(), n = F.length, nums = [], P = v => Math.max(-32767, Math.min(32767, Math.round(v * 1000))), Q = v => Math.max(-32767, Math.min(32767, Math.round(v * 32767)))
   const put = list => { const at = nums.length; nums.push(...list); return at }, same = L => L.every(v => v.every((x, i) => Math.abs(x - L[0][i]) < 2e-4))
   // 相邻两帧的四元数取同一侧，插值才不会绕远路
   const local = BONES.map((_, b) => { let last; return F.map(({ S }) => { const q0 = S.bones[b].q, p = PARENTS[b]; let q = p < 0 ? q0 : qmul(qinv(S.bones[p].q), q0); if (last && q.reduce((t, x, i) => t + x * last[i], 0) < 0) q = q.map(x => -x); return last = q }) })

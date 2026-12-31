@@ -42,9 +42,12 @@ export function paint(m, N) {
   P.forEach((p0, i) => {
     const sgn = p0[0] < 0 ? -1 : 1, p = [Math.abs(p0[0]), p0[1], p0[2]], bn = boneOf[i]; let d1 = 9, d2 = 9, k = -1
     S.forEach((s, j) => { if (!s.z.includes(bn)) return; const ab = sub(s.b, s.a), t = Math.max(0, Math.min(1, dot(sub(p, s.a), ab) / dot(ab, ab))), q = add(s.a, mul(ab, t)), taper = .62 + .38 * Math.sin(Math.PI * (.12 + .76 * t)), d = len(sub(p, q)) / (s.r * taper); if (d < d1) { d2 = d1; d1 = d; k = j } else if (d < d2) d2 = d })
+    // 两块肩胛骨中间、脊柱上那一小条离哪块都远，归给最近的那块：不然练了背，正中间还空着两个灰点
+    const spine = k >= 0 && bn !== 'neck' && N[i][2] < -.05 && p[0] < .36 && p[1] > 4.3 && p[1] < 6.2
+    if (spine) group[i] = S[k].g
     if (k < 0 || d1 > 1.75) return
     const s = S[k], fade = 1 - Math.max(0, Math.min(1, (d1 - 1.2) / .55)), gap = Math.min(d2 - d1, 1.75 - d1 + .1)
-    cell[i] = k + 1; group[i] = d1 < 1.55 ? s.g : 0; edge[i] = fade * Math.exp(-((Math.max(0, gap) / .17) ** 2)); belly[i] = fade * Math.max(0, 1 - (d1 / 1.25) ** 2)
+    cell[i] = k + 1; group[i] = d1 < 1.55 || spine ? s.g : 0; edge[i] = fade * Math.exp(-((Math.max(0, gap) / .17) ** 2)); belly[i] = fade * Math.max(0, 1 - (d1 / 1.25) ** 2)
     fiber[i] = [s.across[0] * sgn, s.across[1], s.across[2]]
   })
   return { group, cell, edge, belly, fiber, count: S.length }

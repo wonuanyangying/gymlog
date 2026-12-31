@@ -8,7 +8,7 @@ import { flatBench, inclineBench, cyl, box, tube, cable, ball, plate, tower, sta
 
 // 髋内收：侧垫在膝盖内侧，从打开往中间夹
 const ha = inclineBench({ angle: 77, stand: false, long: 7.2, y: 4.6 })
-move('hip-adduction', { on: 'adductors / glutes', cam: [30, 20], ref: 'Thigh_Adductor', tempo: [1.4, 1, 2.6, .4],
+move('hip-adduction', { on: 'adductors / glutes~', cam: [30, 20], ref: 'Thigh_Adductor', tempo: [1.4, 1, 2.6, .4],
   pose: t => ({ root: [0, 5.4, -1.1], hips: [-13], chest: [-11], head: [-2], ...arms(s => ({ hand: [s * 2.45, 4.9, -.2], bar: [0, .12, 1], pole: [s * .5, .1, -1], soft: 12 })), ...legs(() => ({ flex: 78, abd: mix(36, 5, t), knee: 86, ankle: 2 })), fit: [['seat', ha.seat, .12], ['torso', ha.back, .1]] }),
   gear: (S, t) => [ha.parts, tube([[0, 3.8, .2], [0, .2, .2]], .24), tube([[0, .2, 2.4], [0, .2, -5]], .22), tube([[-1.9, .2, 2.4], [1.9, .2, 2.4]], .2), stack([0, 0, -5.6], t * 1.9, { h: 13 }),
     ...both(s => { const n = s > 0 ? 'L' : 'R', hip = S.P['thigh' + n], kn = S.P['shin' + n], ft = S.P['foot' + n], u = norm([kn[0] - hip[0], 0, kn[2] - hip[2]]), out = [s * u[2], 0, -s * u[0]], pad = add(add(kn, mul(out, -.86)), mul(u, -.3)), P = [hip[0], 3.2, hip[2]], arm = [pad[0] + u[0] * .9, 3.2, pad[2] + u[2] * .9]; return [cyl(add(P, [0, -.35, 0]), add(P, [0, .45, 0]), .38, 2), ...tube([P, arm, add(arm, [0, pad[1] - 3.2, 0])], .18), box(pad, [.2, .8, 1.1], 0, out, Y, .16), ...tube([arm, add([ft[0], .62, ft[2]], mul(out, -.3))], .15), box([ft[0], .55, ft[2]].map((x, i) => x + u[i] * .75), [.72, .09, 1.3], 2, out, Y, .06),
@@ -16,7 +16,7 @@ move('hip-adduction', { on: 'adductors / glutes', cam: [30, 20], ref: 'Thigh_Add
 
 // 坐姿蹬腿：脚不动，座椅在滑轨上往后走
 const SL = t => -2.52 * t, sBench = SL => inclineBench({ angle: 62, stand: false, long: 7, y: 4.5, seat: 3.2, tilt: 8, z: -1.15 + SL }), PLATE = [0, 5.9, 4.95], PN = norm([0, .12, -1])
-move('seated-leg-press', { on: 'quads / glutes hams adductors', cam: [66, 10], ref: 'Leg_Press',
+move('seated-leg-press', { on: 'quads / glutes hams~ adductors', cam: [66, 10], ref: 'Leg_Press',
   pose: t => { const b = sBench(SL(t)); return { root: [0, 5.4, SL(t)], hips: [-28], chest: [-26], head: [-10], ...arms(s => ({ hand: [s * 2.1, 5.0, SL(t) + .6], bar: [0, .72, .7], pole: [s * .5, 0, -1], soft: 14 })), ...legs(s => ({ foot: [s * 1.7, PLATE[1], PLATE[2]], footRot: sole(PN, 14, s), pole: [s * .3, 1, -.1], soft: 8 })), fit: [['hips', b.seat, .12], ['torso', b.back, .1]] } },
   gear: (S, t) => { const d = SL(t), b = sBench(d), c = add(PLATE, mul(PN, -.86)); return [b.parts, box([0, 2.9, d - .6], [1.0, .2, 1.8], 1), cyl([0, 2.9, d - .9], [0, 3.7, d - .9], .24), ...both(s => [cyl([s * .8, 2.45, -6.6], [s * .8, 2.45, 4.6], .17, 3), cyl([s * 2.1, 4.5, d + .11], [s * 2.1, 5.5, d + 1.09], .16, 6), ...tube([[s * 2.1, 4.5, d + .11], [s * 2.1, 3.2, d - .3], [0, 3.2, d - .3]], .14), ...tube([[s * 1.9, 4.0, 6.0], [s * 1.9, .2, 6.0]], .22), cyl([s * .8, 2.45, -6.2], [s * .8, .2, -6.2], .18)]), tube([[0, .2, -8.4], [0, .2, 6.0]], .24), tube([[-1.9, .2, 6.0], [1.9, .2, 6.0]], .22), tube([[-1.9, .2, -6.2], [1.9, .2, -6.2]], .2), tube([[-1.9, 4.2, 6.0], [1.9, 4.2, 6.0]], .2), tube([[0, 2.45, 4.6], [0, 4.2, 6.0]], .2), tube([[-.8, 2.45, 4.6], [.8, 2.45, 4.6]], .2), box(c, [2.7, .16, 2.1], 2, X, PN), stack([0, 0, -8.6], t * 2.2, { h: 11 })] } })
 
@@ -50,7 +50,7 @@ move('smith-calf-raise', { on: 'calves', air: true, still: true, cam: [58, 8], r
 
 // 臀推机：上背靠着靠垫下沿，滚筒垫压在胯上，两边的摆臂绕靠垫旁边的转轴走
 const HB = [0, 4.5, -4.1], hbN = norm([0, .5, 1]), hb = box([0, 4.75, -4.9], [2.0, .42, 1.5], 0, X, norm([0, 1, .42]), .16)
-move('hip-thrust-machine', { on: 'glutes / hams abs', air: true, cam: [60, 9], ref: 'Barbell_Hip_Thrust', tempo: [1.2, 1.1, 1.9, .4],
+move('hip-thrust-machine', { on: 'glutes / hams abs~', air: true, cam: [60, 9], ref: 'Barbell_Hip_Thrust', tempo: [1.2, 1.1, 1.9, .4],
   pose: t => { const p = mix(-46, -89, t), c = mix(-50, -87, t); return { root: pivot(HB, [0, 12.35, -1.32], mix(p, c, .5)), hips: [p], chest: [c], head: [mix(-24, -52, t)],
     ...arms(s => ({ on: 'hips', hand: [s * 2.5, mix(9.45, 8.8, t), mix(2.42, 1.62, t)], bar: [-s, 0, 0], pole: [s, -.2, -.5], soft: 16 })), ...legs(s => ({ foot: [s * 1.9, .35 + ANKLE, 3.6], out: 20, pole: [s * .12, 1, .1] })) } },
   gear: (S, t) => { const o = middle(S).o, P = [0, 4.4, -4.3]; return [hb, box([0, .18, 4.5], [2.9, .17, 2.0], 6, X, Y, .06), cyl([-1.85, o[1], o[2]], [1.85, o[1], o[2]], .46, 0, .2), cyl([-3.68, o[1], o[2]], [3.68, o[1], o[2]], .16, 6), stack([0, 0, -8.7], t * 1.9, { h: 10.5 }),

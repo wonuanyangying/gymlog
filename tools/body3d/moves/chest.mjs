@@ -59,13 +59,13 @@ const raised = (h, z, fy = 0, heel = 58) => { const b = boardAt(h - fy, z, heel)
 
 // 手撑在平凳边沿，凳子横放
 const across = shift(turn(flatBench({ z0: -5.2, z1: 5.2 }).parts, 90), [0, 0, 3.7])
-move('incline-push-up', { on: 'chest / frontDelt triceps abs', effort: 'back', still: true, cam: [62, 10], ref: 'Incline_Push-Up_Medium',
+move('incline-push-up', { on: 'chest / frontDelt triceps abs~', effort: 'back', still: true, cam: [62, 10], ref: 'Incline_Push-Up_Medium',
   pose: t => ({ ...raised(mix(9.862, 6.4, t), -8.2), ...arms(s => ({ ...flat(s, [s * 2.4, 4.35, 2.9], [s * .15, 0, 1]), pole: [s * .8, .4, -1], soft: 8 })) }),
   gear: () => across })
 
 // 脚搭在凳上，手撑地
 const behind = shift(turn(flatBench({ z0: -4.6, z1: 4.6 }).parts, 90), [0, 0, -7.6])
-move('decline-push-up', { on: 'chest frontDelt / triceps abs', effort: 'back', still: true, cam: [60, 12], ref: 'Decline_Push-Up',
+move('decline-push-up', { on: 'chest frontDelt / triceps abs~', effort: 'back', still: true, cam: [60, 12], ref: 'Decline_Push-Up',
   pose: t => ({ ...raised(mix(5.381, 2.3, t), -7.6, 4.35, 80), ...arms(s => ({ ...flat(s, [s * 2.4, 0, 4.7], [s * .15, 0, 1]), pole: [s * .8, .4, -1], soft: 8 })) }),
   gear: () => behind })
 
@@ -75,6 +75,6 @@ move('close-grip-bench-press', { on: 'triceps / chest frontDelt', effort: 'back'
   gear: S => [bench.parts, uprights(-7.6, 5.5, 11.6, 10.4), barbell(middle(S).o)] })
 
 // 两手在胸口正下方靠拢，食指碰食指、拇指碰拇指
-move('diamond-push-up', { on: 'triceps / chest frontDelt abs', effort: 'back', cam: [50, 16], ref: 'Push-Ups_-_Close_Triceps_Position',
+move('diamond-push-up', { on: 'triceps / chest frontDelt abs~', effort: 'back', cam: [50, 16], ref: 'Push-Ups_-_Close_Triceps_Position',
   pose: t => ({ ...raised(mix(5.27, 2.15, t), -7.6), ...arms(s => ({ ...flat(s, [s * .77, 0, 3.3], [-s * .7, 0, 1]), pole: [s * .7, .3, -1], soft: 8 })) }),
   gear: () => mat(-9, 6.5) })

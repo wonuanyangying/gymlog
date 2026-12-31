@@ -7,7 +7,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,10 +37,12 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import app.gymlog.data.ExerciseLibrary
 import java.io.IOException
+import kotlin.math.roundToInt
 import top.yukonga.miuix.kmp.basic.Text
 
 @Composable
@@ -53,30 +57,66 @@ private val SPEEDS = listOf("暂停" to 0f, "慢放" to 0.4f, "正常" to 1f)
 @Composable
 fun Stage(move: Move, id: String, name: String) = Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
     var speed by rememberSaveable { mutableFloatStateOf(1f) }
-    var yaw by remember { mutableFloatStateOf(0f) }
-    var shown by remember { mutableStateOf(true) }
     var failed by remember { mutableStateOf(false) }
-    val look = LocalLook.current
-    var ready by remember { mutableStateOf(false) }
-    if (!LocalMoving.current) SideEffect { ready = true }
-    Box(Modifier.fillMaxWidth().aspectRatio(1.02f).clip(RoundedCornerShape(18.dp)).background(look.stage).semantics { contentDescription = "$name 3D 示范" }) {
+    Turntable(move, "$name 3D 示范", 1.02f, failed, { failed = true }, speed) {
         if (failed) rememberThumb(id)?.let { Image(it, null, Modifier.fillMaxSize().padding(24.dp)) }
-        // 换深浅色时重新起一个，底色和器械颜色跟着换
-        else if (ready) key(look) {
-            AndroidView(
-                factory = { Body3DView(it, move, look.stage.rgb(), look.gear.rgb()) { failed = true } },
-                update = { it.yaw = yaw; it.speed = speed; it.shown = shown },
-                modifier = Modifier.fillMaxSize()
-                    .onGloballyPositioned { shown = !it.boundsInWindow().isEmpty }
-                    .pointerInput(Unit) { detectHorizontalDragGestures { change, dx -> change.consume(); yaw -= dx / density * 0.6f } },
-            )
-        }
         Text(
             if (failed) "这台手机放不了 3D，先看这张图" else "左右拖动转角度",
-            Modifier.align(Alignment.TopStart).padding(14.dp), style = Type.small, color = look.onStage,
+            Modifier.align(Alignment.TopStart).padding(14.dp), style = Type.small, color = LocalLook.current.onStage,
         )
     }
     if (!failed) Segmented(SPEEDS.map { it.first }, SPEEDS.indexOfFirst { it.second == speed }) { speed = SPEEDS[it].second }
+}
+
+private val ONE = floatArrayOf(0f)
+private val FRONT_AND_BACK = floatArrayOf(0f, 180f)
+
+/** 站着的人，正面、背面并排，[lit] 是每块肌肉多亮。不会动，左右拖动两个一起转。 */
+@Composable
+fun BodyMap(lit: FloatArray, label: String) {
+    val context = LocalContext.current
+    val move = remember { Move.stand(context) } ?: return
+    var failed by remember { mutableStateOf(false) }
+    val ink = LocalLook.current.onStage
+    Turntable(move, label, 0.92f, failed, { failed = true }, speed = 0f, FRONT_AND_BACK, lit) { yaw ->
+        if (failed) Text("这台手机放不了 3D，看下面的文字", Modifier.align(Alignment.Center).padding(24.dp), style = Type.small, color = ink)
+        else {
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                FRONT_AND_BACK.forEach { Text(facing(yaw + it), Modifier.weight(1f), style = Type.small, color = ink, textAlign = TextAlign.Center) }
+            }
+            Text("左右拖动转角度", Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp), style = Type.small, color = ink)
+        }
+    }
+}
+
+/** 镜头正对着人的哪一面：0 度是正面，90 度是人的左边。 */
+internal fun facing(angle: Float): String = listOf("正面", "左侧", "背面", "右侧")[Math.floorMod((angle / 90).roundToInt(), 4)]
+
+/** 一块 3D 画面，左右拖动转角度。页面停稳、滚到看得见了才起，滚出去就停。[over] 是压在上面的字，拿得到现在转了多少度。 */
+@Composable
+private fun Turntable(
+    move: Move, label: String, ratio: Float, failed: Boolean, onFail: () -> Unit, speed: Float, sides: FloatArray = ONE, lit: FloatArray? = null,
+    over: @Composable BoxScope.(yaw: Float) -> Unit,
+) {
+    val look = LocalLook.current
+    var yaw by remember { mutableFloatStateOf(0f) }
+    var shown by remember { mutableStateOf(false) }
+    var ready by remember { mutableStateOf(false) }
+    if (shown && !LocalMoving.current) SideEffect { ready = true }
+    Box(
+        Modifier.fillMaxWidth().aspectRatio(ratio).clip(RoundedCornerShape(18.dp)).background(look.stage)
+            .onGloballyPositioned { shown = !it.boundsInWindow().isEmpty }.semantics { contentDescription = label },
+    ) {
+        // 换深浅色时重新起一个，底色和器械颜色跟着换
+        if (ready && !failed) key(look) {
+            AndroidView(
+                factory = { Body3DView(it, move, look.stage.rgb(), look.gear.rgb(), sides, onFail) },
+                update = { it.yaw = yaw; it.speed = speed; it.lit = lit; it.shown = shown },
+                modifier = Modifier.fillMaxSize().pointerInput(Unit) { detectHorizontalDragGestures { change, dx -> change.consume(); yaw -= dx / density * 0.6f } },
+            )
+        }
+        over(yaw)
+    }
 }
 
 private fun Color.rgb() = floatArrayOf(red, green, blue)
