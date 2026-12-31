@@ -59,6 +59,21 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private const val DOUBLE_TAP_MS = 800L
 
+/** 自动开表时按钮刚变成“停止”，留一点时间防误点。 */
+private const val JUST_STARTED_MS = 1500L
+
+internal class TimerButtonTaps {
+    private var changedAt = 0L
+
+    fun accept(now: Long, stopping: RunningTimer? = null): Boolean {
+        if (stopping?.auto == true && now - stopping.startedAt in 0..JUST_STARTED_MS) return false
+        // 只记真的按下去的那一下。手机时间往回调时也不能一直拦着。
+        if (now - changedAt in 0..DOUBLE_TAP_MS) return false
+        changedAt = now
+        return true
+    }
+}
+
 /** 固定在“今天”底部，拇指够得着，滚动时也一直在。忘了停时调 askForgotten，由 App 统一问，免得问两遍；休息日调 pickDay 挑练什么。 */
 @Composable
 fun TimerBar(store: Store, today: LocalDate, rest: RestClock, askForgotten: () -> Unit, pickDay: () -> Unit) {
@@ -69,13 +84,10 @@ fun TimerBar(store: Store, today: LocalDate, rest: RestClock, askForgotten: () -
     var editing by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // 停止、继续、开始在同一个位置，连点两下不能刚停又开始
-    var changedAt by remember { mutableLongStateOf(0L) }
-    fun act(change: (Long) -> Unit) {
+    val taps = remember { TimerButtonTaps() }
+    fun act(stopping: RunningTimer? = null, change: (Long) -> Unit) {
         val time = System.currentTimeMillis()
-        // 手机时间往回调时，差值是负的，不能一直拦着
-        if (time - changedAt in 0..DOUBLE_TAP_MS) return
-        changedAt = time
-        change(time)
+        if (taps.accept(time, stopping)) change(time)
     }
     Column(Modifier.padding(horizontal = Margin)) {
         val cardio = data.cardio?.takeIf { it.date == today.toString() }
@@ -99,7 +111,7 @@ fun TimerBar(store: Store, today: LocalDate, rest: RestClock, askForgotten: () -
                     }
                     PrimaryButton("停止", Modifier.width(120.dp)) {
                         // 忘了停的，先问练了多久，不能把中间的时间都算进去
-                        act { time ->
+                        act(store.data.timer ?: return@PrimaryButton) { time ->
                             // 不练了，组间休息不用再数，走到一半的有氧按走了多久记下来
                             rest.stop()
                             store.update { it.endCardio(time) }
@@ -302,7 +314,7 @@ fun CardioAlarm(store: Store, today: LocalDate, here: () -> Boolean) {
     val endsAt = cardio.endsAt ?: return
     CountAlarm(
         Counting(endsAt, cardio.name, cardio.log.copy(minutes = cardio.seconds / 60).summary(), "${cardio.name}，时间到", "${cardio.seconds / 60} 分钟做完了"), { here() && store.data.cardio?.endsAt == endsAt },
-        onOver = { store.update { it.tickCardio(System.currentTimeMillis()) } }, onGone = { store.update { if (it.cardio?.endsAt == endsAt) it.copy(cardio = null) else it } },
+        onOver = { store.update { it.tickCardio(System.currentTimeMillis()) } }, onGone = { store.update { if (it.cardio?.endsAt == endsAt) it.clearCardio() else it } },
     )
 }
 

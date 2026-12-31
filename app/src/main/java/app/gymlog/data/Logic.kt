@@ -310,8 +310,29 @@ private const val FORGOTTEN_SECONDS = 3 * 3600L
 /** 点停止时，离最后一次打勾已经过了这么久，中间多半没在练，先问一句。 */
 private const val IDLE_SECONDS = 30 * 60L
 
-fun AppData.startTimer(date: LocalDate, now: Long): AppData =
-    if (timer != null) this else copy(timer = RunningTimer(date.toString(), now))
+fun AppData.startTimer(date: LocalDate, now: Long, auto: Boolean = false): AppData =
+    if (timer != null) this else copy(timer = RunningTimer(date.toString(), now, auto = auto))
+
+/** 这天打过勾没有，热身也算。 */
+private fun AppData.ticked(date: String) = sessions.any { it.date == date && (it.hasDone || it.warmUpDone.isNotEmpty()) }
+
+/** 最后一个勾取消了，或者跑步机结束了，这天还有另一项在练就继续计时。 */
+internal fun AppData.dropEmptyAutoTimer(date: String): AppData =
+    if (timer?.auto == true && timer.date == date && cardio?.date != date && !ticked(date)) copy(timer = null) else this
+
+/** 这天的动作都做完或者跳过了。 */
+private fun AppData.finished(date: LocalDate) = sessions.filter { it.date == date.toString() }.all { s -> s.items.all { it.isDone || it.skipped } }
+
+/**
+ * 今天正练着打勾，计时跟着动。[before] 是打这个勾以前的样子。
+ * 当天记过时长，或者打完首勾就全练完了，都不用再开表。
+ */
+internal fun AppData.timedByTicks(before: AppData, date: LocalDate, now: Long): AppData {
+    val key = date.toString()
+    if (before.ticked(key)) return dropEmptyAutoTimer(key)
+    if (timer != null || key in durations || !ticked(key) || finished(date)) return this
+    return copy(timer = RunningTimer(key, now, lastTickAt = now.takeIf { hasRecord(date) }, auto = true))
+}
 
 private fun RunningTimer.seconds(now: Long) = ((now - startedAt) / 1000).coerceAtLeast(0)
 
@@ -329,8 +350,8 @@ fun AppData.stopTimer(now: Long): AppData {
 fun AppData.timerForgotten(date: LocalDate, now: Long): Boolean =
     timer != null && (timer.date != date.toString() || timer.seconds(now) > FORGOTTEN_SECONDS)
 
-/** 点停止时，最后一次打勾已经是好久以前。 */
-fun AppData.stoppedLate(now: Long): Boolean = timer?.lastTickAt?.let { (now - it) / 1000 > IDLE_SECONDS } == true
+/** 热身或跑步机自动开表时可能还没有最后打勾的时间，先从开表那一刻算。 */
+fun AppData.stoppedLate(now: Long): Boolean = timer?.run { lastTickAt ?: startedAt.takeIf { auto } }?.let { (now - it) / 1000 > IDLE_SECONDS } == true
 
 /** 忘了停时猜一个时长：按最后一次打勾算；没打过勾就按一次训练的时长。 */
 fun AppData.guessedMinutes(): Int {

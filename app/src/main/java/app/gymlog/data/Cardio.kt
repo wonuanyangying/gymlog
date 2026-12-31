@@ -80,7 +80,7 @@ fun AppData.startCardio(date: LocalDate, day: PlanDay, exerciseId: String, now: 
     val log = sessionFor(date, day).items.find { it.exerciseId == exerciseId && it.isCardio } ?: return this
     val seconds = (log.minutes ?: 10) * 60
     val first = !hasRecord(date) && date.toString() !in durations
-    return (if (first) startTimer(date, now) else this).copy(cardio = CardioTimer(date.toString(), day.id, day.title, log, seconds, endsAt = now + seconds * 1000L, startedTimer = first && timer == null))
+    return (if (first) startTimer(date, now, auto = true) else this).copy(cardio = CardioTimer(date.toString(), day.id, day.title, log, seconds, endsAt = now + seconds * 1000L))
 }
 
 /** 停下来。这一刻算最后一次动：暂停了就走、隔很久才点停止的，还是要问练了多久。已经到点的直接收好。 */
@@ -113,13 +113,14 @@ fun AppData.tickCardio(now: Long): AppData {
         .copy(timer = timer?.let { if (it.date == c.date && c.endsAt != null) it.copy(lastTickAt = minOf(now, c.endsAt)) else it })
 }
 
-/** 走完了，或者提前结束。误点开始、马上又结束的，跟着一起开始的锻炼计时也收掉，不然没人管，一直在走。 */
-fun AppData.endCardio(now: Long): AppData {
+/** 收起倒计时。提示“时间到”的时候，用户可能已经把刚记上的勾撤了。 */
+fun AppData.clearCardio(): AppData {
     val c = cardio ?: return this
-    val ended = tickCardio(now).copy(cardio = null)
-    val mistaken = c.startedTimer && secondsOn(c.date, now) < 60 && !ended.hasRecord(LocalDate.parse(c.date))
-    return if (mistaken) ended.copy(timer = null) else ended
+    return copy(cardio = null).dropEmptyAutoTimer(c.date)
 }
+
+/** 先记实际走过的分钟数，这个勾也算今天练过。 */
+fun AppData.endCardio(now: Long): AppData = tickCardio(now).clearCardio()
 
 /** 没走完就点了圈。刚开始不到 1 分钟的，是不用倒数了：照填好的时间记。 */
 fun AppData.checkCardio(now: Long): AppData {

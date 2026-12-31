@@ -156,10 +156,22 @@ class CardioTest {
         assertNull("不能变成停在 0", s.data.cardio); assertEquals(10, s.data.history(walk.id).single().second.minutes)
     }
 
+    @Test fun `时间到的提示还在时撤回最后的勾_立即收表`() {
+        val s = store(walk); val d = s.data.dayFor(tue)!!
+        s.update { it.startCardio(tue, d, walk.id, 0).tickCardio(600_000) }
+        assertTrue(s.data.hasRecord(tue))
+        s.editSets(tue, d, walk.id, now = 601_000, live = true) { it.toggle(0) }
+        assertNull("已经走完了，撤勾就该收表", s.data.timer)
+        s.update { it.endCardio(602_000) }
+        assertFalse(s.data.hasRecord(tue))
+        assertNull(s.data.timer)
+        assertTrue(s.data.durations.isEmpty())
+    }
+
     @Test fun `今天第一件事就是走_锻炼计时一起开始`() {
         fun start(before: AppData.() -> AppData = { this }) = store(walk).run { update { it.before() }; data.startCardio(tue, data.dayFor(tue)!!, walk.id, 5000) }
-        assertEquals(RunningTimer("2027-01-05", 5000), start().timer)
-        assertEquals("已经在计时的不重来", 1000L, start { startTimer(tue, 1000) }.timer!!.startedAt)
+        assertEquals(RunningTimer(tue.toString(), 5000, auto = true), start().timer)
+        assertEquals("自己开的表仍归自己停", RunningTimer(tue.toString(), 1000), start { startTimer(tue, 1000) }.timer)
         assertNull("练过力量、忘了点开始的，不能只记到走的这几分钟", start { copy(sessions = listOf(Session("2027-01-05", "tue", "胸", listOf(bench)))) }.timer)
         assertNull("今天已经停过表的", start { copy(durations = mapOf("2027-01-05" to 3600L)) }.timer)
     }
@@ -169,7 +181,19 @@ class CardioTest {
         assertNull(start().endCardio(25_000).timer); assertNull("先暂停再结束也一样", start().pauseCardio(15_000).endCardio(25_000).timer)
         assertNotNull("自己点过开始锻炼的不动", start { startTimer(tue, 1000) }.endCardio(25_000).timer)
         assertNotNull("走过了的不动", start().endCardio(125_000).timer); assertNotNull("刚开始就打圈的不动", start().checkCardio(25_000).timer)
-        assertNotNull("停下来歇了好久的不动", start().pauseCardio(15_000).endCardio(300_000).timer)
+        assertNull("只走了十秒，暂停几分钟再结束也不记", start().pauseCardio(15_000).endCardio(300_000).timer)
+        val yesterday = RunningTimer(tue.minusDays(1).toString(), 0, auto = true)
+        assertEquals("今天的倒计时不能收昨天的表", yesterday, start { copy(timer = yesterday) }.endCardio(25_000).timer)
+    }
+
+    @Test fun `旧文件里有不用了的开表标记_照样读得进来`() {
+        val old = parseBackup("""
+            {"timer":{"date":"$tue","startedAt":5000},"cardio":{
+              "date":"$tue","dayId":"tue","title":"有氧","log":{"exerciseId":"walk","name":"快走","sets":[{}]},
+              "seconds":600,"endsAt":605000,"startedTimer":true}}
+        """.trimIndent())
+        assertEquals(605_000L, old.cardio?.endsAt)
+        assertEquals(RunningTimer(tue.toString(), 5000), old.timer)
     }
 
     @Test fun `走着的时候改了计划_卡片上写的和走完记的是同一份`() {

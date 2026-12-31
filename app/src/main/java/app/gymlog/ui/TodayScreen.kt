@@ -34,6 +34,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -73,6 +74,13 @@ fun TodayScreen(
 }
 
 internal fun Store.chooseDay(date: LocalDate, id: String) = update { it.copy(dayChoices = it.dayChoices + (date.toString() to id)) }
+
+/** 打勾确实开了表才说一声，继续打勾时不用再提醒。 */
+internal fun Store.ticking(say: (String) -> Unit, change: () -> Unit) {
+    val idle = data.timer == null
+    change()
+    if (idle && data.timer != null) say("已经自动开始计时")
+}
 
 /** 休息日误选了训练内容时，能换回休息；这天已经记过组数就不行了，返回 null。 */
 internal fun Store.backToRest(date: LocalDate): (() -> Unit)? {
@@ -127,6 +135,8 @@ fun DayList(
     val cycleOver = live && day != null && data.cycleFinished(date)
     // 小结：动作都过了一遍，或者没做完就点了停止；补以前的记录时，练过就一直有
     val summed = session?.hasDone == true && (upNext == null || !live || (data.timer == null && date.toString() in data.durations))
+
+    val context = LocalContext.current
 
     // 等勾画完再收起来，不然看不到打上了
     val scope = rememberCoroutineScope()
@@ -206,7 +216,7 @@ fun DayList(
                 day.warmUp, session.warmUpDone, expanded == WARM_UP, nav::detail,
                 onExpand = { opened = if (expanded == WARM_UP) "" else WARM_UP },
             ) { done ->
-                store.setWarmUp(date, day, done)
+                store.ticking(context::toast) { store.setWarmUp(date, day, done, live = live) }
                 opened = WARM_UP
                 if (day.warmUp.all { it.id in done }) foldLater(WARM_UP)
             }
@@ -232,7 +242,7 @@ fun DayList(
                 ) { change ->
                     fun now() = store.data.sessionFor(date, day).items.find { it.exerciseId == id }
                     val before = now() ?: return@MoveActions
-                    store.editSets(date, day, id, change = change)
+                    store.ticking(context::toast) { store.editSets(date, day, id, live = live, change = change) }
                     // 已经去掉的动作，勾全取消后就不在列表里了
                     val after = now()
                     // 走着有氧时补勾前面漏的，不能让休息把有氧的倒数顶掉；有氧暂停着就照常歇

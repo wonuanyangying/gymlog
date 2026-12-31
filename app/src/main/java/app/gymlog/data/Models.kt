@@ -122,9 +122,9 @@ data class Session(
 @Serializable
 data class WeightEntry(val date: String, val kg: Double)
 
-/** 正在进行的计时。存开始时刻，所以锁屏、关掉 app 都不影响。 */
+/** 正在进行的计时。存开始时刻，所以锁屏、关掉 app 都不影响。[auto] 表示跟着首勾或跑步机倒计时开表。 */
 @Serializable
-data class RunningTimer(val date: String, val startedAt: Long, val lastTickAt: Long? = null)
+data class RunningTimer(val date: String, val startedAt: Long, val lastTickAt: Long? = null, val auto: Boolean = false)
 
 /**
  * 正在倒数的有氧。存的是几点走完，所以锁屏、关掉 app 都不影响。暂停的时候 [endsAt] 是空的，[left] 是还剩多少毫秒。
@@ -133,8 +133,6 @@ data class RunningTimer(val date: String, val startedAt: Long, val lastTickAt: L
 @Serializable
 data class CardioTimer(
     val date: String, val dayId: String, val title: String, val log: ExerciseLog, val seconds: Int, val endsAt: Long? = null, val left: Long = 0,
-    /** 锻炼计时是跟着它一起开始的。 */
-    val startedTimer: Boolean = false,
 ) {
     val exerciseId get() = log.exerciseId
     val name get() = log.name

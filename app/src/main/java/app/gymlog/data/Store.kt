@@ -187,16 +187,25 @@ internal fun File.writeSafely(bytes: ByteArray) {
 
 // ---------- 打卡操作 ----------
 
+/** [live] 是今天正在练，不是补以前的：忘了点开始的，第一个勾会顺手开始计时。 */
 fun Store.editSets(
-    date: LocalDate, day: PlanDay, exerciseId: String, now: Long = System.currentTimeMillis(), change: (ExerciseLog) -> ExerciseLog,
+    date: LocalDate, day: PlanDay, exerciseId: String, now: Long = System.currentTimeMillis(), live: Boolean = false, change: (ExerciseLog) -> ExerciseLog,
 ) = update { d ->
+    val key = date.toString()
     val session = d.sessionFor(date, day)
-    d.withSession(session.copy(items = session.items.map { if (it.exerciseId == exerciseId) change(it) else it })).copy(
+    val items = session.items.map { if (it.exerciseId == exerciseId) change(it) else it }
+    d.withSession(session.copy(items = items)).copy(
         // 正在计时的时候去补以前的记录，不能算进这次锻炼
-        timer = d.timer?.let { if (it.date == date.toString()) it.copy(lastTickAt = now) else it },
-        // 走着的时候改坡度，倒计时手里那份也改：锁屏上写的、走完记的都是它。打没打勾不归它管
-        cardio = d.cardio?.let { c -> if (c.date == date.toString() && c.exerciseId == exerciseId) c.copy(log = change(c.log).copy(sets = c.log.sets)) else c },
-    )
+        timer = d.timer?.let { if (it.date == key) it.copy(lastTickAt = now) else it },
+        cardio = d.cardio?.let { c ->
+            when {
+                c.date != key || c.exerciseId != exerciseId -> c
+                // “时间到”还挂着时撤勾，这段已经走完了，别在收提示或点停止时又勾回来。
+                live && c.leftAt(now) <= 0 && items.indices.any { session.items[it].isDone && !items[it].isDone } -> null
+                else -> c.copy(log = change(c.log).copy(sets = c.log.sets))
+            }
+        },
+    ).let { if (live) it.timedByTicks(d, date, now) else it }
 }
 
 /** 改某一天的训练记录本身：热身、临时加减动作等。 */
@@ -303,8 +312,9 @@ fun Store.setLight(date: LocalDate, day: PlanDay, light: Boolean) = update { d -
     if ((d.lightWeeks[week] ?: false) == light) next else next.dropUntouched(date).fillIn(date, day)
 }
 
-fun Store.setWarmUp(date: LocalDate, day: PlanDay, done: Set<String>) = update { d ->
-    d.withSession(d.sessionFor(date, day).copy(warmUpDone = done))
+/** 热身打勾。[live] 和 [editSets] 里的一样。 */
+fun Store.setWarmUp(date: LocalDate, day: PlanDay, done: Set<String>, now: Long = System.currentTimeMillis(), live: Boolean = false) = update { d ->
+    d.withSession(d.sessionFor(date, day).copy(warmUpDone = done)).let { if (live) it.timedByTicks(d, date, now) else it }
 }
 
 fun ExerciseLog.toggle(index: Int) =
