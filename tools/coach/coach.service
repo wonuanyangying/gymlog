@@ -1,0 +1,49 @@
+[Unit]
+Description=GymLog AI coach
+After=network.target
+
+[Service]
+User=@USER@
+ExecStart=/usr/bin/python3 -B /opt/gymlog-coach/coach.py
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+UMask=0077
+StateDirectory=gymlog-coach
+StateDirectoryMode=0700
+LoadCredential=config.json:/etc/gymlog-coach/config.json
+LoadCredential=cert.pem:/etc/gymlog-coach/secrets/cert.pem
+LoadCredential=key.pem:/etc/gymlog-coach/secrets/key.pem
+LoadCredential=token:/etc/gymlog-coach/secrets/token
+MemoryHigh=400M
+MemoryMax=448M
+MemorySwapMax=0
+OOMScoreAdjust=900
+OOMPolicy=kill
+CPUQuota=50%
+CPUWeight=10
+Nice=10
+TasksMax=96
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=tmpfs
+BindReadOnlyPaths=@AGY@
+# 谷歌云的域名解析也走下面禁掉的那个地址，改走本机的解析服务
+BindReadOnlyPaths=-/run/systemd/resolve/stub-resolv.conf:/etc/resolv.conf
+BindPaths=@BINDS@
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectProc=invisible
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# 云机器的身份令牌在这个地址上，图里的话骗得了 AI，也拿不走它
+IPAddressDeny=169.254.169.254/32
+
+[Install]
+WantedBy=multi-user.target

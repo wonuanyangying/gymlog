@@ -34,11 +34,11 @@ private const val KEEP_COPIES = 10
 private val COPY_TIME = DateTimeFormatter.ofPattern("HH点mm分ss秒")
 
 /** 值得备份的内容。设置、计时和今天还没打勾的部分变了，不用专门存一次。 */
-internal fun AppData.kept(): Any = listOf(sessions.filter { it.hasDone }, marks, weights, waists, heightCm ?: 0.0, plan, supplements, taken)
+internal fun AppData.kept(): Any = listOf(sessions.filter { it.hasDone }, marks, weights, waists, heightCm ?: 0.0, plan, supplements, taken, looks)
 
 /** 用户还什么都没做过。刚装好时自带的那几天不算，不然重装后第一份备份是空的，还排在真的前面。换过、改过计划的，会留着以前那份。 */
 private fun AppData.isUntouched() = sessions.none { it.hasDone } && (marks.isEmpty() || marks == Store.EARLIER_DAYS) &&
-    weights.isEmpty() && waists.isEmpty() && heightCm == null && previousPlan == null && beforeEdit == null && durations.isEmpty() && taken.isEmpty() && (supplements.isEmpty() || supplements == FIRST_SUPPLEMENTS)
+    weights.isEmpty() && waists.isEmpty() && heightCm == null && previousPlan == null && beforeEdit == null && durations.isEmpty() && taken.isEmpty() && looks.isEmpty() && (supplements.isEmpty() || supplements == FIRST_SUPPLEMENTS)
 
 /** 清空、恢复别的备份、删除用户以前，会不会先另存一份。没开自动备份，或者还什么都没记过，就不存。 */
 fun AppData.getsCopy(): Boolean = autoBackup && !isUntouched()

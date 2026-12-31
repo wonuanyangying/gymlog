@@ -1,6 +1,8 @@
 package app.gymlog.data
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +23,7 @@ class Store(
     private val secondPlan: () -> Plan = { Plan() }, private val fourthPlan: () -> Plan = { Plan() }, private val defaultPlan: () -> Plan,
 ) {
     private val file = File(dir, "gymlog.json")
+    val lookFiles = LookFiles(dir)
 
     /** 数据文件读不出来时的提示。原文件会改名留着，不会被覆盖。必须先于 data 初始化。 */
     var loadProblem by mutableStateOf<String?>(null)
@@ -34,9 +37,10 @@ class Store(
         private set
 
     /** 用户已经删掉，不再往文件里写。 */
-    private var closed = false
+    internal var closed = false
+        private set
 
-    fun close() { closed = true }
+    fun close() { closed = true; lookFiles.forgetUser() }
 
     /** 返回 false 表示没存上，数据保持原样。 */
     fun update(change: (AppData) -> AppData): Boolean {
@@ -55,13 +59,26 @@ class Store(
     /** 用备份替换全部数据。旧版的备份也要换成新格式。 */
     fun restore(backup: AppData) = update { now ->
         // 计时和备份状态是这台手机自己的，不跟着备份走
-        backup.upgraded().copy(autoBackup = now.autoBackup, lastBackup = now.lastBackup, backupFailed = now.backupFailed, timer = now.timer, cardio = null)
-    }
+        backup.upgraded().copy(looks = backup.looks.filter { isLookId(it.id) }.distinctBy { it.id }.map {
+            if (it.needsFrames) it.failed("备份里只有文字。想再看一次，请重新选视频。") else it
+        }, autoBackup = now.autoBackup, lastBackup = now.lastBackup, backupFailed = now.backupFailed, timer = now.timer, cardio = null)
+    }.also { if (it) lookFiles.clear() }
 
     /** 备份里一共练过几天，按恢复以后的算。 */
     fun daysIn(backup: AppData): Int = backup.upgraded().totalDays()
 
-    fun reset() = update { blank() }
+    fun reset() = update { blank() }.also { if (it) lookFiles.clear() }
+
+    fun removeLook(id: String) = update { d -> d.copy(looks = d.looks.filterNot { it.id == id }) }
+        .also { if (it) lookFiles.remove(id) }
+
+    fun hasLook(look: Look) = !closed && data.looks.any { it === look }
+
+    /** 等网络答复时用户可能已经清空、恢复或删了这条，只改当初发问的那一条。 */
+    fun replaceLook(old: Look, next: Look): Boolean {
+        if (!hasLook(old)) return false
+        return update { d -> d.copy(looks = d.looks.map { if (it === old) next else it }) }
+    }
 
     private fun blank() = AppData(plan = defaultPlan(), builtInPlan = BUILT_IN_PLAN, supplements = if (folder.isEmpty()) FIRST_SUPPLEMENTS else emptyList())
 
@@ -170,7 +187,13 @@ class Store(
 
         fun open(context: Context, dir: File, folder: String): Store {
             fun plan(name: String) = context.assets.open(name).bufferedReader().use { AppJson.decodeFromString(Plan.serializer(), it.readText()) }
-            return Store(dir, { plan("plan_v1.json") }, folder, { plan("plan_v2.json") }, { plan("plan_v4.json") }) { plan("default_plan.json") }
+            return Store(dir, { plan("plan_v1.json") }, folder, { plan("plan_v2.json") }, { plan("plan_v4.json") }) { plan("default_plan.json") }.also { store ->
+                store.lookFiles.onRelease = { uri ->
+                    if (!LookFiles.stillUses(context.filesDir, uri)) runCatching {
+                        context.contentResolver.releasePersistableUriPermission(Uri.parse(uri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+            }
         }
     }
 }

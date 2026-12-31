@@ -1,9 +1,7 @@
 package app.gymlog.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
@@ -14,7 +12,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
@@ -34,25 +31,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-
-@Composable
-internal fun ReportNotice(title: String, dismiss: () -> Unit, open: () -> Unit) {
-    val colors = MiuixTheme.colorScheme
-    BoxWithConstraints(Modifier.fillMaxWidth().background(colors.tertiaryContainer, RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 6.dp)) {
-        val actions: @Composable () -> Unit = {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Link("不看了", onClick = dismiss)
-                PageButton("去看", onClick = open)
-            }
-        }
-        if (maxWidth < 290.dp * LocalDensity.current.fontScale) {
-            Column { Text(title, style = Type.item); Box(Modifier.align(Alignment.End)) { actions() } }
-        } else Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), style = Type.item)
-            actions()
-        }
-    }
-}
 
 @Composable
 internal fun ReportPage(users: Users, store: Store, today: LocalDate, page: Page.Report, nav: Nav) {

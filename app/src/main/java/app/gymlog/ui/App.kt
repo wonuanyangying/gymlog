@@ -72,7 +72,11 @@ fun App(users: Users, today: LocalDate, openedAt: Long, incoming: Imported?, unr
     // 刚换过来先不收点击：连点两下时，后一下会落到新页面上
     var ready by remember { mutableIntStateOf(user) }
     LaunchedEffect(user) { delay(DOUBLE_TAP_MS); ready = user }
-    key(user) { Box(Modifier.ignoreTouches(ready != user)) { UserApp(users, users.store, today, openedAt, incoming, unread, onIncomingHandled) } }
+    key(user) {
+        Box(Modifier.ignoreTouches(ready != user)) {
+            WithCoach(users.store) { UserApp(users, users.store, today, openedAt, incoming, unread, onIncomingHandled) }
+        }
+    }
 }
 
 @Composable
@@ -231,7 +235,10 @@ private fun PageContent(
 ) {
     val context = LocalContext.current
     when (page) {
-        is Page.Detail -> DetailPage(store, today, page.exerciseId, nav::back, page.records) { nav.open(Page.Past(it)) }
+        is Page.Detail -> DetailPage(store, today, page.exerciseId, nav::back, page.records,
+            openLooks = if (LocalCoach.current != null) ({ nav.open(Page.Looks(page.exerciseId)) }) else null) { nav.open(Page.Past(it)) }
+        is Page.Looks -> LooksPage(store, today, page.exerciseId, nav)
+        is Page.Look -> LookPage(store, page.id, today, nav::back)
         Page.Library -> LibraryPage(store, nav)
         is Page.Pick -> PickPage(store, page, nav)
         Page.EditPlan -> EditPlanPage(store, today, nav)

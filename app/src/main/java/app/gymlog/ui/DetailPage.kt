@@ -34,14 +34,13 @@ private const val RECENT = 10
 
 /** 一个动作的说明页：3D 示范、完整说明，以及这个动作的成绩和记录。 */
 @Composable
-fun DetailPage(store: Store, today: LocalDate, exerciseId: String, onBack: () -> Unit, records: Boolean = false, openPast: (LocalDate) -> Unit = {}) = key(exerciseId) {
+fun DetailPage(store: Store, today: LocalDate, exerciseId: String, onBack: () -> Unit, records: Boolean = false, openLooks: (() -> Unit)? = null, openPast: (LocalDate) -> Unit = {}) = key(exerciseId) {
     // 页面状态是按层数存的，加上 key 才不会把上一个动作的滚动位置和选中的标签带过来
     val data = store.data
     val history = remember(data) { data.history(exerciseId) }
     val trained = data.trainedExercise(exerciseId)
     // 臀桥这类动作既能热身也能正式练，计划里没拿它热身时按正式动作算
-    val warmUp = data.plan.days.flatMap { it.warmUp }.find { it.id == exerciseId }
-        ?: Catalog.warmUps.find { it.id == exerciseId && Catalog.find(exerciseId) == null }
+    val warmUp = data.detailWarmUp(exerciseId)
     val exercise = trained ?: untrainedExercise(exerciseId, warmUp, history.firstOrNull()?.second)
     val builtIn = ExerciseLibrary.find(exercise.id, exercise.name)
     val move = rememberMove(builtIn?.id ?: exercise.id)
@@ -57,6 +56,11 @@ fun DetailPage(store: Store, today: LocalDate, exerciseId: String, onBack: () ->
             move?.let { Stage(it, builtIn?.id ?: exercise.id, exercise.name) }
             val part = guide?.part?.ifBlank { null } ?: Catalog.partOf(exercise.id) ?: "有氧".takeIf { exercise.isCardio }
             Tags(listOf("部位" to part, "器械" to guide?.gear, "难度" to (guide?.knownLevel() ?: Catalog.levelOf(exercise.id))))
+            if (openLooks != null && !exercise.isCardio && part != "有氧") {
+                PageButton("让 AI 看看我的动作", Modifier.fillMaxWidth(), openLooks)
+                data.looks.filter { it.exerciseId == exerciseId && it.state == LookState.DONE && !it.result?.summary.isNullOrBlank() }
+                    .maxByOrNull { it.sentAt }?.let { Hint("${it.date.lookDate(today)}：${it.result?.summary.orEmpty()}") }
+            }
             if (hasRecords) Segmented(listOf("动作说明", "我的记录"), if (showRecords) 1 else 0) { showRecords = it == 1 }
             if (hasRecords && showRecords) Records(store, today, exercise, history, openPast)
             else {
@@ -67,6 +71,12 @@ fun DetailPage(store: Store, today: LocalDate, exerciseId: String, onBack: () ->
         }
     }
 }
+
+internal fun AppData.detailExercise(id: String): Exercise = trainedExercise(id)
+    ?: untrainedExercise(id, detailWarmUp(id), history(id).firstOrNull()?.second)
+
+private fun AppData.detailWarmUp(id: String) = plan.days.flatMap { it.warmUp }.find { it.id == id }
+    ?: Catalog.warmUps.find { it.id == id && Catalog.find(id) == null }
 
 /** 计划里的动作，或者某天临时加的、换上的动作。 */
 private fun AppData.trainedExercise(id: String): Exercise? =

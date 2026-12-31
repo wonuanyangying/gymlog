@@ -198,6 +198,8 @@ data class AppData(
     val builtInPlan: Int = 0,
     /** 看过或关掉的上月报告，按年月记。十二月这一条提醒看年报。 */
     val seenReportMonth: String? = null,
+    /** AI 看过的动作。画面单独存在当前用户的目录，不进备份。 */
+    val looks: List<Look> = emptyList(),
 ) {
     companion object {
         const val BACKUP_KIND = "gymlog-backup"

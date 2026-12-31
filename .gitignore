@@ -20,3 +20,4 @@ design/谷歌主题.jpg
 gymlog*.json
 # 他什么时候练、怎么练，只留在本机
 AGENTS.local.md
+__pycache__/

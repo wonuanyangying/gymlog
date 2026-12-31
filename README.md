@@ -1,11 +1,13 @@
 # 健身打卡（GymLog）
 
-自用的安卓打卡 app。Kotlin + Jetpack Compose，数据只存手机本地，不申请联网权限，不上架。
+自用的安卓打卡 app，使用 Kotlin 和 Jetpack Compose，不上架。打卡记录和备份都在手机上。只有“让 AI 看看我的动作”会联网，只连你配置的那台机器。没有配置就不显示这个入口，app 也不会联网。
 
 ## 改完代码后装到手机
 
+先把目标设备的序列号放进 `serial`。
+
 ```bash
-./gradlew --offline testDebugUnitTest assembleRelease && adb install -r app/build/outputs/apk/release/app-release.apk
+./gradlew --offline testDebugUnitTest assembleRelease && adb -s "$serial" install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 - 要带 `--offline`：开发用的那台电脑，联网编译会卡在全局 Gradle 配置上。用到的依赖本机都有，离线能编译。在别的电脑上第一次编译，去掉 `--offline`，让它把依赖下下来。
@@ -13,7 +15,17 @@
 - 签名用本机的 `~/.android/debug.keystore`。换电脑要带上这个文件，否则没法覆盖安装，只能先在 app 里导出备份再重装。
 - 装完要在手机上打开一次 app：一加更新 app 时会清掉提醒的闹钟，打开以后才会重新定上。
 - 装不上时不要直接卸载，卸载会清掉手机里的打卡记录。
-- 测试版包名是 `app.gymlog.debug`，和正式版的数据互不影响。可以指定日期打开：`adb shell am start -n app.gymlog.debug/app.gymlog.MainActivity --es date 2026-12-29`
+- 测试版包名是 `app.gymlog.debug`，和正式版的数据互不影响。可以指定日期打开：`adb -s "$serial" shell am start -n app.gymlog.debug/app.gymlog.MainActivity --es date 2026-12-29`
+
+## 让 AI 看看我的动作
+
+在本机的 `local.properties` 填好 `gymlog.coach`（自己机器的 HTTPS 地址）、`gymlog.coachToken`（令牌）、`gymlog.coachCert`（叶子证书 DER 的 SHA-256 十六进制指纹，可以带冒号），重新编译。测试版优先读 `gymlog.debug.coach`、`gymlog.debug.coachToken`、`gymlog.debug.coachCert`。三项都有效才显示入口。安装包带有令牌，只给自己用。
+
+打开一个非有氧动作的说明，在标签下面点“让 AI 看看我的动作”。选好视频后可以拖动框挑 12 秒，也可以写一句想问的话。点“发给 AI 看”才发送动作名称、要领、备注和选段的截帧。发送时会把活动范围裁出来，再按画面比例拼成最多六张大图。结论里的小图用相同的范围，点开可看完整原图。原视频留在手机上。离开 app 时还没发完的，回来点“再发一次”就能接着发。回到今天页能看到已经完成的提醒，点“去看”可以打开结论，点“知道了”也会收起这条提醒。备份带文字，恢复后仍能读结论。
+
+服务端在 `tools/coach/`，装在自己的 Linux 机器上，由那台机器上登录好的 `agy` 看图；怎么装、接口、额度用完怎么办，见 [tools/coach/README.md](tools/coach/README.md)。
+
+在开发电脑运行 `python3 tools/coach/fake.py`（需要 Python 3 和 `openssl`），把提示文件里的三行复制到 `local.properties`，编译测试版并在安卓模拟器里选一段测试视频。可以用 `--port`、`--token` 改端口和令牌。默认返回正常结论。备注只填“没问题”“看不清”“不是这个动作”“排队”“失败”“很慢”“排满了”或“额度用完”，就能试对应情况。假服务只监听本机，每次启动都会生成新证书。
 
 ## 改计划不用改代码
 
@@ -30,6 +42,7 @@
 `app/src/main/java/app/gymlog/` 下：
 
 - `data/Logic.kt`：训练规则、历史和纪录、计时、时长估算；今天没开表、也没记过时长，打第一个勾（热身也算）后还有动作要做，就自动开始计时。先开跑步机倒计时也会顺带开表。当天的勾全撤了，跑步机倒计时也结束了，就收回自动计时。`data/Store.kt`：读写数据。`data/PlanEdit.kt`：编辑计划。`data/Worked.kt`：练了哪里，只照打了勾的组数算。热身的勾不算；当正式动作记的有氧、拉伸、滚泡沫轴也不算，界面上会说没画上去。动作库里没有的动作，先从 AI 写的说明里认，再看名字像哪个动作；还认不出就明说，“没练到”也改成“可能没练到”。`data/Supplements.kt`：补剂的记录和增删改。`data/Cardio.kt`：跑步机的坡度和速度、有氧倒计时；写在计划备注最前面的“坡度 6%，速度 5 km/h”读进来时会挪到单独两格，界面上才能改，后面的话不动。
+- `data/Look.kt` 整理动作结论和发送状态，`data/LookFiles.kt` 管每个用户的截帧，`data/LookFraming.kt` 算活动范围和宫格。`system/LookVideo.kt` 截图，`system/Coach.kt` 连自己的机器，`system/LookWork.kt` 管重试和前台查询，页面在 `ui/LookPages.kt`。
 - `data/Users.kt`：用户名单和切换。第一个用户的数据就在 `files/gymlog.json`，加这个功能以前就在那里，没有搬；其余的在 `files/users/编号/`。名单是 `files/users.json`，坏了会按文件夹重新列一份。同一个用户在进程里只能有一份 `Store`。
 - `data/PlanImport.kt`：导入计划和备份。`data/MarkdownPlan.kt`：把普通 Markdown 认成计划。`data/AiPrompt.kt`：给 AI 的提示词。
 - `data/Catalog.kt`：动作库，每个动作的部位、器械、默认组数、次数、重量。`data/Guides*.kt`：每个动作的详细说明和难易（简单、中等、较难）。`data/MoveFilter.kt`：动作库按部位、器械、难易筛选。`data/MoveNames.kt`：动作的别名（中文、英文、缩写），导入计划时靠它认动作。`data/Pinyin.kt`：动作库按拼音排、分字母；加了首字是多音字的动作，要在里面写明念哪个音，`PinyinTest` 会提醒。

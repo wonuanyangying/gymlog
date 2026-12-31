@@ -1,0 +1,234 @@
+import argparse
+import base64
+import fcntl
+import hashlib, hmac
+import json
+import os
+import re
+import signal
+import socket, socketserver, ssl
+import subprocess
+import sys
+import tempfile
+import threading, time
+from contextlib import closing, suppress
+from http import HTTPStatus
+from pathlib import Path
+from analysis import load_config, seconds, valid_id
+from jobs import INLINE_UPLOAD, Jobs, RequestError
+
+DEFAULTS = Path(__file__).with_name('config.json')
+MAX_BODY, MAX_JPEG = 8*1024*1024, 1024*1024
+ERRORS = {400:'提交的内容有误，请重新选择画面。', 413:'画面太大了，请减少张数或缩小图片。',
+          429:'前面排满了，请稍后再提交。', 503:'服务器暂时忙不过来，请稍后再试。'}
+
+def require(ok, status=400):
+    if not ok:
+        raise RequestError(status)
+
+def upload(raw, mode, directory):
+    require(len(raw) <= MAX_BODY, 413)
+    # base64 里没有这些符号。避免畸形的大数组在解码时变成几百万个 Python 对象。
+    require(sum(raw.count(mark) for mark in (b'{', b'[', b',')) <= 8192)
+    data = json.loads(raw.decode('utf-8'))
+    del raw
+    require(isinstance(data, dict) and valid_id(data.get('id')))
+    data['id'] = data['id'].lower()
+    data.setdefault('note', '')
+    for k, limit in [('move', 200), ('guide', 4000), ('note', 200)]:
+        s = data.get(k)
+        require(isinstance(s, str) and len(s) <= limit and (k == 'note' or s.strip()))
+        require(not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]', s))
+    grid = data.get('grid', 'single')
+    require('grid' not in data or isinstance(grid, str) and re.fullmatch(r'[1-4]x[1-6]', grid))
+    require(mode in ('auto', grid))
+    frames = data.pop('frames', None)
+    require(isinstance(frames, list) and 1 <= len(frames) <= 60 and data.keys() <= {'id','move','guide','note','grid','duration'})
+    previous = -1
+    for n, frame in enumerate(frames, 1):
+        require(isinstance(frame, dict) and seconds(frame.get('t')) and frame['t'] > previous)
+        previous, encoded = frame['t'], frame.pop('jpg', None)
+        require(isinstance(encoded, str))
+        require(len(encoded) <= 4*((MAX_JPEG+2)//3), 413)
+        jpg = base64.b64decode(encoded, validate=True)
+        require(len(jpg) <= MAX_JPEG, 413)
+        require(jpg.startswith(b'\xff\xd8') and jpg.endswith(b'\xff\xd9'))
+        (directory/f'{n:02d}_{previous}s.jpg').write_bytes(jpg)
+        del encoded, jpg
+    duration = data.setdefault('duration', previous)
+    require(seconds(duration) and duration >= previous)
+    return data
+
+def read(conn, n, end):
+    left = end - time.monotonic()
+    if left <= 0:
+        raise TimeoutError()
+    conn.settimeout(left)
+    data = conn.recv(n)
+    if not data:
+        raise EOFError()
+    return data
+
+def body_chunks(conn, size, end):
+    while size:
+        chunk = read(conn, min(65536, size), end)
+        size -= len(chunk)
+        yield chunk
+
+def receive_frames(conn, size, end, mode, directory):
+    chunks = body_chunks(conn, size, end)
+    if size <= INLINE_UPLOAD:
+        return upload(b''.join(chunks), mode, directory)
+    # 大包整份解析。子进程退出后连 Python 留作复用的内存也还给系统。
+    with tempfile.TemporaryFile(dir=directory.parent) as body:
+        for chunk in chunks:
+            body.write(chunk)
+        body.seek(0)
+        try:
+            parsed = subprocess.run([sys.executable, '-B', __file__, '--decode-upload', mode, str(directory)],
+                                    stdin=body, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    check=True, timeout=max(0, end-time.monotonic()))
+        except subprocess.SubprocessError:
+            raise RequestError(503) from None
+    fields = json.loads(parsed.stdout)
+    if 'error' in fields:
+        raise RequestError(fields['error'])
+    return fields
+
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+
+    def __init__(self, cfg, secrets, jobs):
+        self.cfg, self.jobs = cfg, jobs
+        self.slots = threading.BoundedSemaphore(cfg['max_connections'])
+        self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
+        self.tls.load_cert_chain(secrets/'cert.pem', secrets/'key.pem')
+        token = (secrets/'token').read_bytes().strip()
+        if not token:
+            raise ValueError('令牌为空')
+        self.auth = hashlib.sha256(b'Bearer '+token).digest()
+        if ':' in cfg['listen']:
+            self.address_family = socket.AF_INET6
+        super().__init__((cfg['listen'], cfg['port']), None)
+
+    def process_request(self, sock, addr):
+        if not self.slots.acquire(False):
+            return self.shutdown_request(sock)
+        try:
+            super().process_request(sock, addr)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def finish_request(self, sock, addr):
+        try:
+            sock.settimeout(self.cfg['handshake_seconds'])
+            with self.tls.wrap_socket(sock, server_side=True) as conn:
+                try:
+                    status, data = self.route(conn)
+                except RequestError as e:
+                    status = e.args[0]
+                    data = {'error': ERRORS[status]} if status in ERRORS else None
+                body = json.dumps(data, ensure_ascii=False).encode() if data is not None else b''
+                headers = f'HTTP/1.1 {status} {HTTPStatus(status).phrase}\r\nConnection: close\r\nCache-Control: no-store\r\n'
+                if status != 204:
+                    headers += f'Content-Length: {len(body)}\r\n'
+                if body:
+                    headers += 'Content-Type: application/json; charset=utf-8\r\n'
+                conn.settimeout(self.cfg['header_seconds'])
+                conn.sendall((headers+'\r\n').encode()+body)
+                if status in ERRORS:
+                    # 客户端可能刚发完正文。留时间送达错误回复，避免直接关连接造成复位。
+                    conn.settimeout(.25)
+                    with suppress(OSError):
+                        conn.unwrap().close()
+        except (OSError, EOFError):
+            pass
+        finally:
+            self.slots.release()
+
+    def route(self, conn):
+        end = time.monotonic()+self.cfg['header_seconds']
+        buf = bytearray()
+        while not buf.endswith(b'\r\n\r\n'):
+            require(len(buf) < 8192, 401)
+            buf.extend(read(conn, 1, end))
+        first, *lines = bytes(buf[:-4]).split(b'\r\n')
+        headers = {}
+        for line in lines:
+            name, sep, value = line.partition(b':')
+            headers.setdefault(name.lower(), []).append(value.strip() if sep else b'')
+        auth = headers.get(b'authorization', [])
+        require(len(auth) == 1 and hmac.compare_digest(hashlib.sha256(auth[0]).digest(), self.auth), 401)
+        try:
+            method, path, version = first.split()
+            require(version in (b'HTTP/1.0', b'HTTP/1.1'))
+            if method == b'GET' and path == b'/v1/ping':
+                return 200, dict(ok=True, version=1, waiting=len(self.jobs.pending))
+            if method == b'POST' and path == b'/v1/looks':
+                size, = headers.get(b'content-length', [])
+                require(b'transfer-encoding' not in headers and size.isdigit())
+                size = size.lstrip(b'0') or b'0'
+                require(len(size) <= 7 and int(size) <= MAX_BODY, 413)
+                return self.post(conn, int(size), headers.get(b'expect', [b''])[0].lower() == b'100-continue')
+            key = path[10:].decode('ascii', 'replace').lower()
+            if path.startswith(b'/v1/looks/') and valid_id(key) and method in (b'GET', b'DELETE'):
+                return (200, self.jobs.reply(key, True)) if method == b'GET' else (204, self.jobs.delete(key))
+            raise RequestError(404)
+        except (ValueError, OverflowError, RecursionError, EOFError, OSError) as e:
+            raise RequestError(503 if isinstance(e, OSError) else 400) from None
+
+    def post(self, conn, size, expect):
+        end = time.monotonic() + self.cfg['body_seconds']
+        with self.jobs.receiving(size, end):
+            try:
+                if expect:
+                    conn.sendall(b'HTTP/1.1 100 Continue\r\n\r\n')
+                with tempfile.TemporaryDirectory(dir=self.jobs.work) as tmp:
+                    frames = Path(tmp)/'frames'
+                    frames.mkdir()
+                    fields = receive_frames(conn, size, end, self.cfg['frame_mode'], frames)
+                    return 202, self.jobs.submit(fields, frames)
+            except RequestError as exc:
+                status = exc.args[0]
+            except (ValueError, OverflowError, RecursionError, EOFError, OSError) as exc:
+                status = 503 if isinstance(exc, OSError) else 400
+            # 原异常的调用栈可能还拿着整份 JSON，离开上传区以前释放它。
+            raise RequestError(status)
+
+    def handle_error(self, request, client_address):
+        print('有一条连接处理失败。', flush=True)
+
+    def service_actions(self):
+        if not self.jobs.worker.is_alive():
+            raise RuntimeError('分析中断')
+        self.jobs.expire()
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['--decode-upload']:
+        try:
+            reply = upload(sys.stdin.buffer.read(MAX_BODY+1), sys.argv[2], Path(sys.argv[3]))
+        except RequestError as exc:
+            reply = {'error': exc.args[0]}
+        except (ValueError, OverflowError, RecursionError):
+            reply = {'error': 400}
+        print(json.dumps(reply))
+        sys.exit(0)
+    p = argparse.ArgumentParser()
+    p.add_argument('--secrets', type=Path, default=os.environ.get('CREDENTIALS_DIRECTORY'))
+    p.add_argument('--config', type=Path)
+    p.add_argument('--state', type=Path, default=Path('/var/lib/gymlog-coach'))
+    args = p.parse_args()
+    cfg = load_config(args.config or args.secrets/'config.json')
+    limits = [v for k,v in cfg.items() if k.endswith('_seconds') or k == 'min_available_mib']
+    if not (all(type(v) in (int,float) and 0 < v < float('inf') for v in limits) and cfg['result_ttl_seconds'] <= 86400
+            and type(cfg['max_connections']) is int and 1 <= cfg['max_connections'] <= 32):
+        p.error('请检查保留时间和连接数')
+    os.umask(0o077)
+    args.state.mkdir(parents=True, exist_ok=True)
+    with (args.state/'service.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with closing(Jobs(args.state, cfg)) as jobs, Server(cfg, args.secrets, jobs) as server, suppress(KeyboardInterrupt):
+            signal.signal(signal.SIGTERM, signal.default_int_handler)
+            server.serve_forever(.25)

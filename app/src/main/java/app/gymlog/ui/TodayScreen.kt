@@ -66,8 +66,13 @@ fun TodayScreen(
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val data = store.data
             remember(data, today) { data.reportNotice(today) }?.let { notice ->
-                ReportNotice(notice.noticeTitle, dismiss = { store.update { it.seenReport(notice, today) } }) {
-                    nav.open(Page.Report(notice.month == null, YearMonth.from(today).minusMonths(1)))
+                Notice(notice.noticeTitle, trailing = { PageButton("去看") { nav.open(Page.Report(notice.month == null, YearMonth.from(today).minusMonths(1))) } }) {
+                    Link("不看了") { store.update { it.seenReport(notice, today) } }
+                }
+            }
+            if (LocalCoach.current != null) store.data.looks.firstOrNull { it.state == LookState.DONE && !it.read }?.let { look ->
+                Notice("AI 看完了你的${look.move}", trailing = { PageButton("去看") { nav.open(Page.Look(look.id)) } }) {
+                    Link("知道了") { store.replaceLook(look, look.copy(read = true)) }
                 }
             }
             Head(store.data, today, day, session, who, { nav.tab = Nav.ME }, editBody) { nav.calendar = true }
@@ -428,12 +433,15 @@ private fun CalendarButton(onClick: () -> Unit) = Column(
 
 /** 需要用户留意或决定时才出现的提醒。 */
 @Composable
-internal fun Notice(text: String, actions: (@Composable () -> Unit)? = null) = Column(
+internal fun Notice(text: String, trailing: (@Composable () -> Unit)? = null, actions: (@Composable () -> Unit)? = null) = Row(
     Modifier.fillMaxWidth().background(MiuixTheme.colorScheme.tertiaryContainer, RoundedCornerShape(16.dp)).padding(14.dp),
-    verticalArrangement = Arrangement.spacedBy(10.dp),
+    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
 ) {
-    Text(text, style = Type.body, color = MiuixTheme.colorScheme.onTertiaryContainer)
-    if (actions != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { actions() }
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(text, style = Type.body, color = MiuixTheme.colorScheme.onTertiaryContainer)
+        if (actions != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { actions() }
+    }
+    trailing?.invoke()
 }
 
 /** 热身排在最前面，逐个打勾；点名字看要领。 */

@@ -14,6 +14,8 @@ import java.time.YearMonth
 sealed interface Page {
     /** 动作说明页。records 是先看“我的记录”那一半。 */
     data class Detail(val exerciseId: String, val records: Boolean = false) : Page
+    data class Looks(val exerciseId: String) : Page
+    data class Look(val id: String) : Page
     /** 动作库：只浏览。 */
     data object Library : Page
     /** 从动作库里挑动作。single 时点一个就返回；exclude 里的显示为“已在计划里”，不能再选。part 是先列哪个部位的，换动作时多半换同一个部位的。 */

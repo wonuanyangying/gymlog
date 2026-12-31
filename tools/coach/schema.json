@@ -1,0 +1,194 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "same_move",
+    "other",
+    "reps",
+    "measures",
+    "checks",
+    "seen",
+    "fix",
+    "good",
+    "unsure",
+    "film",
+    "summary"
+  ],
+  "properties": {
+    "same_move": {
+      "type": "boolean"
+    },
+    "other": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "reps": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "measures": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "when",
+          "moment",
+          "knees",
+          "back",
+          "hips",
+          "trunk"
+        ],
+        "properties": {
+          "when": {
+            "type": "number",
+            "minimum": 0
+          },
+          "moment": {
+            "type": "string",
+            "enum": [
+              "start",
+              "end"
+            ]
+          },
+          "knees": {
+            "type": "string",
+            "maxLength": 8
+          },
+          "back": {
+            "type": "string",
+            "enum": [
+              "straight",
+              "round",
+              "hollow",
+              "na"
+            ]
+          },
+          "hips": {
+            "type": "string",
+            "enum": [
+              "on",
+              "below",
+              "above",
+              "na"
+            ]
+          },
+          "trunk": {
+            "type": "string",
+            "maxLength": 8
+          }
+        }
+      }
+    },
+    "checks": {
+      "type": "array",
+      "maxItems": 14,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "verdict",
+          "when",
+          "note"
+        ],
+        "properties": {
+          "item": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "bad",
+              "unclear"
+            ]
+          },
+          "when": {
+            "type": "number",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 120
+          }
+        }
+      }
+    },
+    "seen": {
+      "type": "string",
+      "enum": [
+        "full",
+        "partly",
+        "no"
+      ]
+    },
+    "fix": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "when",
+          "what",
+          "how",
+          "level"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "when": {
+            "type": "number",
+            "minimum": 0
+          },
+          "what": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "how": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "must",
+              "better"
+            ]
+          }
+        }
+      }
+    },
+    "good": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "maxLength": 240
+      }
+    },
+    "unsure": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "maxLength": 240
+      }
+    },
+    "film": {
+      "type": "string",
+      "maxLength": 240
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    }
+  }
+}

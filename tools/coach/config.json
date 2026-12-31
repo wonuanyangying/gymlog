@@ -1,0 +1,14 @@
+{
+  "listen": "0.0.0.0", "port": 3389, "agy": "agy", "frame_mode": "auto",
+  "models": ["claude-opus-5-5-medium", "gemini-helium-high", "gemini-helium-medium"],
+  "model_timeouts": {
+    "claude-opus-5-5-medium": 150,
+    "gemini-helium-high": 240,
+    "gemini-helium-medium": 90
+  },
+  "timeout_defaults_version": 1,
+  "total_seconds": 500,
+  "min_available_mib": 420, "memory_poll_seconds": 5,
+  "result_ttl_seconds": 86400, "max_connections": 8,
+  "handshake_seconds": 4, "header_seconds": 5, "body_seconds": 60
+}
