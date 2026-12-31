@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""只在本机模拟接口，收到的画面不会写入文件。"""
+"""只在本机模拟接口，收到的画面和材料不会写入文件。"""
 import argparse
 import base64
 import hashlib
@@ -23,6 +23,48 @@ INLINE, WAIT = 64 * 1024, 60
 
 CASES = ("normal", "clean", "unclear", "wrong", "queue", "failed", "slow", "full", "quota")
 BY_NOTE = dict(zip(("正常", "没问题", "看不清", "不是这个动作", "排队", "失败", "很慢", "排满了", "额度用完"), CASES))
+BAD = {"move": "画面的格式不对，请重新选视频。", "body": "照片的格式不对，请重新拍一张体测单。", "advice": "材料的格式不对，请再试一次。"}
+FAILED = {"move": "这次分析中断了，请重新选一段。", "body": "这份体测单没读成，请再发一次。", "advice": "这份健身报告没写成，请再试一次。"}
+
+# 编的一个人，不是谁的真数据。体重等于去脂体重加体脂肪，体脂率、BMI 也都对得上。
+MEASURED = (("height", 181.0, "cm", 0, 0), ("weight", 82.6, "kg", 61.3, 82.9), ("muscle", 35.4, "kg", 31.0, 37.9),
+            ("fat", 19.8, "kg", 8.6, 17.3), ("fat_percent", 24.0, "%", 10.0, 20.0), ("lean", 62.8, "kg", 52.7, 65.6),
+            ("water", 46.1, "kg", 38.6, 47.2), ("bmi", 25.2, "", 18.5, 25.0), ("waist_hip", 0.91, "", 0.8, 0.9),
+            ("basal", 1726, "kcal", 1652, 1938), ("visceral", 9, "级", 1, 9), ("score", 72, "分", 0, 0), ("kcal", 2400, "kcal", 0, 0),
+            ("muscle_control", 1.6, "kg", 0, 0), ("fat_control", -7.1, "kg", 0, 0),
+            ("left_arm_muscle", 3.21, "kg", 2.9, 3.94), ("left_arm_fat", 1.2, "kg", 0, 0), ("left_arm_fat_percent", 25.6, "%", 0, 0),
+            ("right_arm_muscle", 3.35, "kg", 2.9, 3.94), ("right_arm_fat", 1.1, "kg", 0, 0), ("right_arm_fat_percent", 23.4, "%", 0, 0),
+            ("trunk_muscle", 27.1, "kg", 24.9, 30.4), ("trunk_fat", 10.2, "kg", 0, 0), ("trunk_fat_percent", 26.3, "%", 0, 0),
+            ("left_leg_muscle", 9.42, "kg", 8.98, 10.98), ("left_leg_fat", 3.0, "kg", 0, 0), ("left_leg_fat_percent", 23.1, "%", 0, 0),
+            ("right_leg_muscle", 9.56, "kg", 8.98, 10.98), ("right_leg_fat", 2.9, "kg", 0, 0), ("right_leg_fat_percent", 22.4, "%", 0, 0))
+ADVICE = dict(
+    headline="这五周练得很稳，体脂率降了，腿可以再加一点。",
+    changes=[dict(title="体脂率降了", text="从 25.3% 降到 24.0%，体脂肪少了 1.3 公斤。", trend="down", good=True),
+             dict(title="骨骼肌没掉", text="从 35.3 公斤到 35.4 公斤，减脂的时候能保住就很好。", trend="flat", good=True),
+             dict(title="卧推重了", text="从 30 公斤做 10 次，涨到 35 公斤做 10 次。", trend="up", good=True),
+             dict(title="腿练得少了", text="前两周每周 2 次，后三周每周只有 1 次。", trend="down", good=False)],
+    good=["五周里有四周练满了 4 次。", "每组重量都记了，看得出一直在涨。"],
+    fix=[dict(title="腿每周补一次", why="这五周腿一共练了 7 次，背练了 11 次，腿跟不上了。",
+              how="周五最后加 3 组腿举，每组 12 次，用做完还能再做两次的重量。"),
+         dict(title="划船先别加重", why="加到 40 公斤以后，每组从 12 次掉到了 7 次。", how="退回 35 公斤，3 组都能做满 12 次了再加 2.5 公斤。")],
+    goals=[dict(title="体脂率到 23%", text="四周后再测一次，降到 23% 左右就算做到。"), dict(title="腿每周练两次", text="四周一共 8 次，漏了一次下周补上。")],
+    eat=["每顿吃一掌心大的肉或鱼，早饭加两个鸡蛋。", "练完一小时内吃正餐，饮料换成水。"],
+    next_test="四周后找一天早上空腹去测，用同一台机器，前一天别练腿。",
+    unsure=["材料里没有吃了什么，吃的方面只能说个大概。"])
+
+
+def measured(variant):
+    values = [dict(item=item, printed=f"{value}{unit}", value=value, low=low, high=high) for item, value, unit, low, high in MEASURED]
+    report = dict(seen="full", is_report=True, date="2031-03-08", time="20:20", values=values, unsure=[], film="")
+    if variant == "doubt":  # 两位数字读反了，去脂体重加体脂肪就不等于体重
+        values[5].update(printed="68.2kg", value=68.2)
+    elif variant == "missing":
+        report.update(seen="partly", date="", time="", unsure=["右下角反光，两条腿的数看不清。", "日期被手指挡住了。"],
+                      film="把纸放平，换个不反光的地方再拍。",
+                      values=[v for v in values if v["item"] not in ("waist_hip", "visceral", "kcal") and "_leg_" not in v["item"]])
+    elif variant == "wrong":
+        report.update(seen="no", is_report=False, date="", time="", values=[], film="这张不是体测单。请拍健身房打印的那张纸，四个角都拍进来。")
+    return report
 
 
 def result(case, last=11.75):
@@ -60,15 +102,23 @@ class ImageTooLarge(Exception):
 def valid_request(body):
     if not isinstance(body, dict) or not valid_id(body.get("id")):
         return False
-    if not all(isinstance(body.get(k), str) for k in ("move", "guide", "note")):
-        return False
+    kind = body.get("kind", "move")
+    if kind == "advice":
+        text = body.get("material")
+        return (body.keys() == {"id", "kind", "material"} and isinstance(text, str) and bool(text.strip()) and len(text) <= 40000
+                and not re.search(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]", text))
     grid = body.get("grid")
     frames = body.get("frames")
-    if (not body["move"] or len(body["guide"]) > 4000 or len(body["note"]) > 200
+    if kind == "body":
+        if body.keys() != {"id", "kind", "frames"} or not isinstance(frames, list) or not 1 <= len(frames) <= 4:
+            return False
+    elif kind != "move" or not all(isinstance(body.get(k), str) for k in ("move", "guide", "note")):
+        return False
+    elif (not body["move"] or len(body["guide"]) > 4000 or len(body["note"]) > 200
             or not isinstance(frames, list) or not 1 <= len(frames) <= (6 if grid is not None else 48)):
         return False
     try:
-        cells = 1
+        cells = 4 if kind == "body" else 1  # 看动作一格是四分之一秒；体测单的 t 只是第几张
         if grid is not None:
             if not isinstance(grid, str) or not re.fullmatch(r"[1-9][0-9]*x[1-9][0-9]*", grid):
                 return False
@@ -119,7 +169,7 @@ class Handler(BaseHTTPRequestHandler):
         return value if self.path.startswith(prefix) and valid_id(value) else None
 
     def answer(self, job):
-        start, scenario, last = self.server.jobs[job]
+        start, scenario, kind, answer = self.server.jobs[job]
         age = int(time.monotonic() - start)
         waiting = 20 if scenario == "queue" else 2
         finish = 3600 if scenario == "slow" else waiting + 5
@@ -129,9 +179,9 @@ class Handler(BaseHTTPRequestHandler):
         elif age < finish:
             body.update(state="looking")
         elif scenario == "failed":
-            body.update(state="failed", error="这次分析中断了，请重新选一段。")
+            body.update(state="failed", error=FAILED[kind])
         else:
-            body.update(state="done", result=result(scenario, last))
+            body.update(state="done", result=answer)
         return body
 
     def my_turn(self, size):
@@ -158,23 +208,29 @@ class Handler(BaseHTTPRequestHandler):
             if not self.my_turn(size):
                 return self.reply(503, {"error": "服务器暂时忙不过来，请稍后再试。"})
             body = json.loads(self.rfile.read(size))
+            kind = body.get("kind", "move") if isinstance(body, dict) else "move"
             if not valid_request(body):
-                return self.reply(400, {"error": "画面的格式不对，请重新选视频。"})
+                return self.reply(400, {"error": BAD["move" if kind not in list(BAD) else kind]})
         except ImageTooLarge:
             return self.reply(413, {"error": "单张画面超过 1 MB，请缩小画面再发。"})
         except ValueError:
             return self.reply(400, {"error": "这次没有读到完整的画面，请再发一次。"})
         job = body["id"]
-        scenario = BY_NOTE.get(body["note"], self.server.scenario)
+        # 健身报告没有备注，就在材料里写“【测试：失败】”这样的话。体测单只有照片，靠启动时的参数。
+        word = re.search("【测试：(.+?)】", body.get("material", ""))
+        scenario = BY_NOTE.get(word[1] if word else body.get("note"), self.server.scenario)
         with self.server.lock:
             known = job in self.server.jobs
             if not known:
                 if scenario in ("quota", "full"):
                     msg = "今天的额度用完了，明天再试。" if scenario == "quota" else "队列满了，过一会儿再发。"
                     return self.reply(429, {"error": msg})
-                # app 最短发一秒（四帧）。单张模式则直接知道最后一帧的时间。
-                last = max(.75 if body.get("grid") else 0, body["frames"][-1]["t"])
-                self.server.jobs[job] = (time.monotonic(), scenario, last)
+                if kind == "move":
+                    # app 最短发一秒（四帧）。单张模式则直接知道最后一帧的时间。
+                    answer = result(scenario, max(.75 if body.get("grid") else 0, body["frames"][-1]["t"]))
+                else:
+                    answer = ADVICE if kind == "advice" else measured(self.server.body)
+                self.server.jobs[job] = (time.monotonic(), scenario, kind, answer)
             body = self.answer(job) if known else dict(id=job, state="waiting", ahead=3 if scenario == "queue" else 0)
         self.reply(202, body)
 
@@ -184,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
         with self.server.lock:
             if self.path == "/v1/ping":
                 now = time.monotonic()
-                waiting = sum(now - start < (20 if case == "queue" else 2) for start, case, _ in self.server.jobs.values())
+                waiting = sum(now - start < (20 if case == "queue" else 2) for start, case, *_ in self.server.jobs.values())
                 return self.reply(200, dict(ok=True, version=1, waiting=waiting))
             job = self.job_id()
             saved = self.server.jobs.get(job)
@@ -209,7 +265,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8743)
     parser.add_argument("--token", default=os.getenv("COACH_FAKE_TOKEN"))
-    parser.add_argument("--case", choices=CASES, default="normal")
+    parser.add_argument("--case", choices=CASES, default="normal", help="没有备注和材料可写时走哪种情况")
+    parser.add_argument("--body", choices=("normal", "doubt", "missing", "wrong"), default="normal",
+                        help="体测单读成什么样：都对得上、有一个数对不上、缺几项、不是体测单")
     parser.add_argument("--config-out", type=Path, help="把测试版配置写到新文件，默认在临时目录")
     args = parser.parse_args()
     token = args.token or secrets.token_urlsafe(24)
@@ -225,7 +283,7 @@ def main():
         tls.load_cert_chain(cert, key)
         server.socket = tls.wrap_socket(server.socket, server_side=True)
         server.authorization = ("Bearer " + token).encode()
-        server.scenario, server.jobs, server.lock = args.case, {}, threading.Lock()
+        server.scenario, server.body, server.jobs, server.lock = args.case, args.body, {}, threading.Lock()
         pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
         props = args.config_out or directory / "debug.properties"
         with os.fdopen(os.open(props, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as out:

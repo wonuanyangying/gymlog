@@ -15,39 +15,63 @@ import threading, time
 from contextlib import closing, suppress
 from http import HTTPStatus
 from pathlib import Path
-from analysis import load_config, seconds, valid_id
+from analysis import SCHEMAS, load_config, seconds, valid_id
 from jobs import INLINE_UPLOAD, Jobs, RequestError
 
 DEFAULTS = Path(__file__).with_name('config.json')
-MAX_BODY, MAX_JPEG = 8*1024*1024, 1024*1024
+MAX_BODY, MAX_JPEG, MAX_MATERIAL = 8*1024*1024, 1024*1024, 40000
 ERRORS = {400:'提交的内容有误，请重新选择画面。', 413:'画面太大了，请减少张数或缩小图片。',
           429:'前面排满了，请稍后再提交。', 503:'服务器暂时忙不过来，请稍后再试。'}
+ERRORS_BY_KIND = {'body': {400:'提交的内容有误，请重新拍一张体测单。', 413:'照片太大了，请缩小后再发。'},
+                  'advice': {400:'提交的材料有误，请再试一次。'}}
 
 def require(ok, status=400):
     if not ok:
         raise RequestError(status)
 
+def words(s, limit):
+    require(isinstance(s, str) and len(s) <= limit and not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]', s))
+
 def upload(raw, mode, directory):
     require(len(raw) <= MAX_BODY, 413)
     # base64 里没有这些符号。避免畸形的大数组在解码时变成几百万个 Python 对象。
-    require(sum(raw.count(mark) for mark in (b'{', b'[', b',')) <= 8192)
+    marks = sum(raw.count(mark) for mark in (b'{', b'[', b','))
+    require(marks <= 8192 + MAX_MATERIAL)
     data = json.loads(raw.decode('utf-8'))
     del raw
     require(isinstance(data, dict) and valid_id(data.get('id')))
     data['id'] = data['id'].lower()
-    data.setdefault('note', '')
-    for k, limit in [('move', 200), ('guide', 4000), ('note', 200)]:
-        s = data.get(k)
-        require(isinstance(s, str) and len(s) <= limit and (k != 'move' or s.strip()))
-        require(not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]', s))
-    grid = data.get('grid', 'single')
-    require('grid' not in data or isinstance(grid, str) and re.fullmatch(r'[1-4]x[1-6]', grid))
-    require(mode in ('auto', grid))
+    kind = data.setdefault('kind', 'move')
+    require(isinstance(kind, str) and kind in SCHEMAS)
+    try:
+        require(marks <= 8192 or kind == 'advice')  # 只有材料里会有这么多标点
+        unpack(data, mode, directory)
+    except (RequestError, ValueError, OverflowError) as exc:
+        # 带上是哪种活，回话时才不会叫发体测单的人去“选择画面”。
+        raise RequestError(exc.args[0] if isinstance(exc, RequestError) else 400, kind) from None
+    return data
+
+def unpack(data, mode, directory):
+    kind = data['kind']
+    if kind == 'advice':
+        words(data.get('material'), MAX_MATERIAL)
+        require(data['material'].strip() and data.keys() == {'id','kind','material'})
+        return
     frames = data.pop('frames', None)
-    require(isinstance(frames, list) and 1 <= len(frames) <= 60 and data.keys() <= {'id','move','guide','note','grid','duration'})
+    require(isinstance(frames, list) and 1 <= len(frames) <= (60 if kind == 'move' else 4))
+    if kind == 'body':
+        require(data.keys() == {'id','kind'})
+    else:
+        data.setdefault('note', '')
+        for k, limit in [('move', 200), ('guide', 4000), ('note', 200)]:
+            words(data.get(k), limit)
+        grid = data.get('grid', 'single')
+        require('grid' not in data or isinstance(grid, str) and re.fullmatch(r'[1-4]x[1-6]', grid))
+        require(mode in ('auto', grid) and data['move'].strip()
+                and data.keys() <= {'id','kind','move','guide','note','grid','duration'})
     previous = -1
     for n, frame in enumerate(frames, 1):
-        require(isinstance(frame, dict) and seconds(frame.get('t')) and frame['t'] > previous)
+        require(isinstance(frame, dict) and seconds(frame.get('t')) and frame['t'] > previous and (kind == 'move' or frame['t'] == n-1))
         previous, encoded = frame['t'], frame.pop('jpg', None)
         require(isinstance(encoded, str))
         require(len(encoded) <= 4*((MAX_JPEG+2)//3), 413)
@@ -56,9 +80,9 @@ def upload(raw, mode, directory):
         require(jpg.startswith(b'\xff\xd8') and jpg.endswith(b'\xff\xd9'))
         (directory/f'{n:02d}_{previous}s.jpg').write_bytes(jpg)
         del encoded, jpg
-    duration = data.setdefault('duration', previous)
-    require(seconds(duration) and duration >= previous)
-    return data
+    if kind == 'move':
+        duration = data.setdefault('duration', previous)
+        require(seconds(duration) and duration >= previous)
 
 def read(conn, n, end, idle=float('inf')):
     left = min(end - time.monotonic(), idle)
@@ -94,7 +118,7 @@ def receive_frames(conn, size, end, idle, mode, directory):
             raise RequestError(503) from None
     fields = json.loads(parsed.stdout)
     if 'error' in fields:
-        raise RequestError(fields['error'])
+        raise RequestError(*fields['error'])
     return fields
 
 def origin(address):
@@ -146,8 +170,8 @@ class Server(socketserver.ThreadingTCPServer):
                 try:
                     status, data = self.route(conn)
                 except RequestError as e:
-                    status = e.args[0]
-                    data = {'error': ERRORS[status]} if status in ERRORS else None
+                    status, kind = (*e.args, 'move')[:2]
+                    data = {'error': ERRORS_BY_KIND.get(kind, {}).get(status, ERRORS[status])} if status in ERRORS else None
                 body = json.dumps(data, ensure_ascii=False).encode() if data is not None else b''
                 headers = f'HTTP/1.1 {status} {HTTPStatus(status).phrase}\r\nConnection: close\r\nCache-Control: no-store\r\n'
                 if status != 204:
@@ -209,11 +233,11 @@ class Server(socketserver.ThreadingTCPServer):
                     fields = receive_frames(conn, size, end, self.cfg['idle_seconds'], self.cfg['frame_mode'], frames)
                     return 202, self.jobs.submit(fields, frames)
             except RequestError as exc:
-                status = exc.args[0]
+                why = exc.args
             except (ValueError, OverflowError, RecursionError, EOFError, OSError) as exc:
-                status = 503 if isinstance(exc, OSError) else 400
+                why = (503 if isinstance(exc, OSError) else 400,)
             # 原异常的调用栈可能还拿着整份 JSON，离开上传区以前释放它。
-            raise RequestError(status)
+            raise RequestError(*why)
 
     def handle_error(self, request, client_address):
         print('有一条连接处理失败。', flush=True)
@@ -228,9 +252,9 @@ if __name__ == '__main__':
         try:
             reply = upload(sys.stdin.buffer.read(MAX_BODY+1), sys.argv[2], Path(sys.argv[3]))
         except RequestError as exc:
-            reply = {'error': exc.args[0]}
+            reply = {'error': exc.args}
         except (ValueError, OverflowError, RecursionError):
-            reply = {'error': 400}
+            reply = {'error': [400]}
         print(json.dumps(reply))
         sys.exit(0)
     p = argparse.ArgumentParser()

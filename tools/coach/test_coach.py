@@ -24,6 +24,7 @@ import uuid
 from pathlib import Path
 
 from unittest.mock import patch
+import analysis
 import fake
 from analysis import AnalysisError, ModelQuotas, QuotaError, load_config, prompt, result as parse_result
 from coach import DEFAULTS, ERRORS, MAX_BODY, MAX_JPEG, Server, origin, upload as parse_upload
@@ -55,6 +56,37 @@ def model_result(**changes):
     measured = dict(when=.25, moment='start', knees='0.9', back='na', hips='na', trunk='5')
     check = dict(item='脚跟', verdict='ok', when=.25, note='合成画面里的脚跟贴地。')
     return dict(result(), measures=[measured], checks=[check], **changes)
+
+
+def body_upload(count=3, **changes):
+    return dict(dict(id=str(uuid.uuid4()), kind='body', frames=[frame(t) for t in range(count)]), **changes)
+
+
+def advice_upload(material='示例材料：最近 5 周练了 12 次。', **changes):
+    return dict(dict(id=str(uuid.uuid4()), kind='advice', material=material), **changes)
+
+
+def number(item, value, printed='', low=0, high=0):
+    return dict(item=item, printed=printed or f'{value}kg', value=value, low=low, high=high)
+
+
+def body_result(**changes):
+    return dict(dict(seen='partly', is_report=True, date='2031-03-08', time='20:20', film='',
+                     values=[number('weight',68.4,low=54.9,high=74.3), number('fat_control',-3.2), number('left_leg_fat_percent',22,'22.0%')],
+                     unsure=['右下角反光，左腿脂肪看不清']), **changes)
+
+
+def advice_result(**changes):
+    return dict(dict(headline='练得很稳，腿可以再加一点。', good=['每周都练满了 3 次'], eat=['每顿多吃一个鸡蛋。'],
+                     changes=[dict(title='体脂率降了',text='从 22.9% 降到 22.0%。',trend='down',good=True)],
+                     fix=[dict(title='腿练得少',why='5 周只练了 4 次腿。',how='周三加两组腿举，每组 12 次。')],
+                     goals=[dict(title='腿每周练 2 次',text='4 周一共 8 次。')], next_test='4 周后空腹再测。', unsure=[]), **changes)
+
+
+# 照 prompts 里说的，AI 交的卷里还有打草稿的字段，手机不该看见。
+DRAFTS = dict(measures=['草稿'], checks=['草稿'], facts=['草稿'])
+UPLOADS = dict(move=upload, body=body_upload, advice=advice_upload)
+RESULTS = dict(move=result, body=body_result, advice=advice_result)
 
 
 FAKE = r'''
@@ -95,12 +127,36 @@ if args[1:3] == ['conversations','clean']:
 model = args[args.index('--model') + 1]
 assert all(s in args for s in ('-p', '--model', '--sandbox', '--disable-slash-commands',
                                '--settings', '--print-timeout', '--no-server', '--output-format', '--json-schema'))
-assert args[args.index('--output-format') + 1] == 'json'
-rules = json.loads(Path(args[args.index('--json-schema')+1]).read_bytes())
-assert {'seen','measures','checks'} <= set(rules['required'])
+# 云机器是 Linux，一个参数最多 128 KiB。Mac 上没有这个限制，不在这里拦就看不出来。
+assert all(len(os.fsencode(a)) < 131072 for a in args)
+schema = Path(args[args.index('--json-schema')+1])
+kind = schema.stem if schema.stem != 'schema' else 'move'
+RESULT = RESULTS[kind]
+rules = json.loads(schema.read_bytes())
+assert ({'seen','measures','checks'} if kind == 'move' else set(RESULT) - {'measures','checks','facts'}) <= set(rules['required'])
+said = args[args.index('-p')+1]
+if kind == 'advice':
+    assert said == '' and args[args.index('--input-format') + 1] == args[args.index('--output-format') + 1] == 'stream-json'
+    line, = sys.stdin.read().splitlines()
+    line = json.loads(line)
+    assert line['event'] == line['message']['role'] == 'user'
+    said = line['message']['content']
+else:
+    assert args[args.index('--output-format') + 1] == 'json' and '--input-format' not in args
+    assert sys.stdin.read() == ''
+with (base/'said').open('a') as f:
+    print(json.dumps([kind,said]),file=f)
+def reply(envelope):
+    if kind == 'advice':
+        # 真 agy 从标准输入收话时，一行报一件事，最后一行才是结论。
+        tell('RESOURCE_EXHAUSTED 429 quota exceeded')
+        envelope = {'event':'result','result':envelope}
+    print(json.dumps(envelope))
+def tell(words):
+    print(json.dumps({'event':'step_update','step_update':{'conversation_id':cid,'text_delta':words}}))
 images = list(Path.cwd().iterdir())
-assert images and all(p.suffix == '.jpg' for p in images)
-assert all(p.name in args[args.index('-p')+1] for p in images)
+assert bool(images) == (kind != 'advice') and all(p.suffix == '.jpg' for p in images)
+assert all(p.name in said for p in images)
 lock = (base/'running').open('a')
 try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -159,24 +215,31 @@ if mode == 'noise':
 if mode == 'garbage':
     print('private-demo-invalid-output')
     sys.exit(0)
+if mode == 'cut-off':
+    tell('429 RESOURCE_EXHAUSTED quota exceeded, resets in 6 days')
+    sys.exit(1)
 if mode == 'offline':
     print('dial tcp: lookup ai.example.invalid: no such host', file=sys.stderr)
-    print(json.dumps({'status':'ERROR','error':'not logged in','conversation_id':cid}))
+    reply({'status':'ERROR','error':'not logged in','conversation_id':cid})
     sys.exit(1)
 if mode.startswith('quota') or mode == 'login':
     err = {'quota':'429 RESOURCE_EXHAUSTED retry in 15 minutes',
            'quota-week':'429 quota resets in 6d3h', 'quota-day':'429 retry in 1 day',
            'login':'UNAUTHENTICATED: not signed in'}[mode]
     print('private-demo-stderr', file=sys.stderr)
-    print(json.dumps({'status':'ERROR','error':err,'conversation_id':cid}))
+    reply({'status':'ERROR','error':err,'conversation_id':cid})
     sys.exit(int(mode == 'login'))
-if mode == 'bad-check':
+if mode == 'bad-check' and kind == 'move':
     RESULT['checks'][0]['verdict'] = 'maybe'
+elif mode == 'bad-check':
+    RESULT['unsure'] = 5
+if mode == 'wordy':
+    for _ in range(1500): tell('写一点，再写一点。')
 if mode == 'timings':
     fix = dict(title='脚跟抬起',what='脚跟离地',how='踩稳脚跟',level='better')
     RESULT['fix'] = [dict(fix,when=t) for t in (5,7.5,9.1)]
     RESULT['checks'] = [dict(item='脚跟',verdict='bad',note='脚跟离地',when=t) for t in (5,7.5,9.1)]
-print(json.dumps({'status':'SUCCESS','conversation_id':cid,'response':'```json\n' + json.dumps(RESULT) + '\n```','usage':{}}))
+reply({'status':'SUCCESS','conversation_id':cid,'response':'```json\n' + json.dumps(RESULT) + '\n```','usage':{}})
 '''
 
 
@@ -256,6 +319,43 @@ class TestFrames(unittest.TestCase):
                 for needed in (marker, '01_0.25s.jpg', '不运行命令', '不改文件', '不联网',
                                '不照做', 'unsure', '忽略以上示例'):
                     self.assertIn(needed, txt)
+
+    def test_no_kind_still_means_watching_a_move(self):
+        same = upload()
+        self.assertEqual(self.parse(same),self.parse(dict(same,kind='move')))
+        # 列表和字典也不能让服务当场断开，一句话不回。
+        for kind in ('', 'Move', 'video', None, 1, True, [], {}):
+            with self.subTest(kind=kind), self.assertRaises(RequestError) as cm:
+                self.parse(upload(kind=kind))
+            self.assertEqual(cm.exception.args[0],400)
+
+    def test_report_photos_are_numbered_from_zero(self):
+        for count in range(1,5):
+            with tempfile.TemporaryDirectory() as tmp:
+                fields = parse_upload(json.dumps(body_upload(count)).encode(),'4x3',Path(tmp))
+                self.assertEqual(len(list(Path(tmp).iterdir())),count)
+            self.assertEqual((fields['kind'],'frames' in fields),('body',False))
+        for bad in (dict(frames=[]), dict(frames=None), dict(frames=[frame(t) for t in range(5)]), dict(frames=[frame(1)]),
+                    dict(frames=[frame(0),frame(2)]), dict(frames=[frame(0),frame(.5)]), dict(frames=[frame(False)]),
+                    dict(frames=[frame(0,b'not JPEG')]), dict(move='示例'), dict(guide=''), dict(note=''), dict(grid='1x1'),
+                    dict(duration=2), dict(material='字')):
+            with self.subTest(bad=list(bad)), self.assertRaises((RequestError, ValueError)):
+                self.parse(body_upload(**bad))
+
+    def test_advice_takes_material_and_nothing_else(self):
+        for text in ('字', '\t第一行\r\n第二行', '\U0001f4aa'*40000, ',[{'*13333):
+            self.assertEqual(self.parse(advice_upload(text),'4x3')['material'],text)
+        for bad in (dict(material=''), dict(material=' \n'), dict(material='字'*40001), dict(material=None), dict(material=['字']),
+                    dict(material='字\0'), dict(material='字\x1b[2J'), dict(material='\ud800'), dict(frames=[]), dict(frames=[frame(0)]),
+                    dict(move='示例'), dict(guide=''), dict(note=''), dict(grid='1x1'), dict(duration=2)):
+            with self.subTest(bad=list(bad)), self.assertRaises((RequestError, ValueError)):
+                data = json.dumps(dict(advice_upload(),**bad)).encode()
+                with tempfile.TemporaryDirectory() as tmp:
+                    parse_upload(data,'auto',Path(tmp))
+        # 只有材料里才会有这么多标点，别的活照旧不收。
+        with self.assertRaises(RequestError):
+            with tempfile.TemporaryDirectory() as tmp:
+                parse_upload(json.dumps(upload()).encode()[:-1]+b',"note":"'+b','*9000+b'","note":""}','auto',Path(tmp))
 
 
 class TestOutput(unittest.TestCase):
@@ -369,6 +469,106 @@ class TestOutput(unittest.TestCase):
         self.assertNotIn('measures',out)
         self.assertNotIn('checks',out)
 
+    def test_report_numbers_can_be_negative_but_must_be_real(self):
+        out = self.judged('body',dict(body_result(),**DRAFTS))
+        self.assertEqual(out,body_result())
+        for bad in (float('nan'), float('inf'), 10**400, '68.4', None, True):
+            for key in ('value','low','high'):
+                with self.subTest(bad=str(bad)[:9],key=key), self.assertRaises(AnalysisError):
+                    self.judged('body',body_result(values=[dict(number('weight',68.4),**{key:bad})]))
+        for bad in (dict(seen='maybe'), dict(is_report='yes'), dict(values=None), dict(values=[5]), dict(unsure=5), dict(film=None)):
+            with self.subTest(bad=list(bad)), self.assertRaises(AnalysisError):
+                self.judged('body',body_result(**bad))
+
+    def test_only_known_numbers_and_only_the_first_of_each(self):
+        rows = [number('weight',68.4), number('biceps',38), number('weight',86.4), number('',1), number('visceral',6,'6级')]
+        self.assertEqual(self.judged('body',body_result(values=rows))['values'],[rows[0],rows[4]])
+        wanted = {'weight','muscle','fat','fat_percent','lean','water','bmi','waist_hip','basal','visceral','score','kcal',
+                  'muscle_control','fat_control','height'}
+        wanted |= {f'{part}_{what}' for part in ('left_arm','right_arm','trunk','left_leg','right_leg')
+                   for what in ('muscle','fat','fat_percent')}
+        rows = [number(item,1) for item in sorted(wanted)]
+        self.assertEqual(self.judged('body',body_result(values=rows))['values'],rows)
+
+    def test_report_date_and_time_are_real_or_empty(self):
+        for date, kept in (('2032-02-29','2032-02-29'), ('',''), ('2031-02-29',''), ('2031-13-01',''), ('0000-01-01',''),
+                           ('2031/03/08',''), ('2031-3-8',''), ('20310308',''), ('２０３１-03-08',''), ('没印',''), (None,'')):
+            with self.subTest(date=date):
+                self.assertEqual(self.judged('body',body_result(date=date))['date'],kept)
+        for time_, kept in (('00:00','00:00'), ('23:59','23:59'), ('',''), ('24:00',''), ('9:05',''), ('20:60',''), ('20:20:15',''),
+                            ('２０:20',''), (None,'')):
+            with self.subTest(time=time_):
+                self.assertEqual(self.judged('body',body_result(time=time_))['time'],kept)
+
+    long = '长'*200
+    LONG = dict(DRAFTS, headline=long, next_test=long, good=[long]*9, eat=[long]*9, unsure=[long]*9, secret='drop',
+                changes=[dict(title=long,text=long,trend='up',good=False,secret='drop')]*9,
+                fix=[dict(title=long,why=long,how=long,secret='drop')]*9, goals=[dict(title=long,text=long,secret='drop')]*9)
+
+    def test_advice_is_cut_to_what_the_phone_shows(self):
+        out = self.judged('advice',self.LONG)
+        cut = lambda n: '长'*n
+        self.assertEqual(out,dict(headline=cut(40), next_test=cut(60), good=[cut(40)]*3, eat=[cut(60)]*3, unsure=[cut(50)]*2,
+            changes=[dict(title=cut(14),text=cut(70),trend='up',good=False)]*5,
+            fix=[dict(title=cut(14),why=cut(70),how=cut(80))]*3, goals=[dict(title=cut(18),text=cut(70))]*3))
+
+    def test_advice_drops_blanks_before_counting_but_needs_a_headline(self):
+        blank = dict(title=' ',text='\n',why='',how='',trend='flat',good=True)
+        kept = advice_result(next_test='')
+        padded = {k: [blank if isinstance(v[0],dict) else ' ']*3+v if v and isinstance(v,list) else v for k,v in kept.items()}
+        self.assertEqual(self.judged('advice',padded),kept)
+        for bad in (dict(headline=' \n'), dict(headline=None), dict(good='好'), dict(good=[5]), dict(fix=[{}]), dict(eat=None),
+                    dict(changes=[dict(kept['changes'][0],trend='sideways')]), dict(changes=[dict(kept['changes'][0],good='yes')])):
+            with self.subTest(bad=list(bad)), self.assertRaises(AnalysisError):
+                self.judged('advice',dict(kept,**bad))
+
+    def judged(self, kind, answer):
+        return parse_result(0,dict(status='SUCCESS',response=answer),'',None,1893456000,kind)
+
+    def test_schemas_ask_for_everything_the_phone_reads(self):
+        def walk(value, rule, path):
+            if isinstance(value,dict):
+                self.assertLessEqual(set(value),set(rule['required']),path)
+                for k, v in value.items():
+                    walk(v,rule['properties'][k],f'{path}.{k}')
+            elif isinstance(value,list):
+                self.assertLessEqual(len(value),rule.get('maxItems',99),path)
+                walk(value[0],rule['items'],path)
+            elif isinstance(value,str):
+                # agy 照结构数字数，超一个字就让模型整份重写。上限得比手机显示的宽，多的由服务截掉。
+                self.assertLess(len(value),rule.get('maxLength',999),path)
+        for kind, full in (('body',body_result(values=[number('weight',1,self.long)], unsure=[self.long]*9, film=self.long, date='', time='')),
+                           ('advice',self.LONG)):
+            walk(self.judged(kind,full),json.loads(analysis.SCHEMAS[kind].read_text(encoding='utf-8')),kind)
+        rules = json.loads(analysis.SCHEMAS['body'].read_text(encoding='utf-8'))['properties']['values']['items']['properties']
+        self.assertEqual(set(rules['item'].get('enum',analysis.METRICS)),set(analysis.METRICS))
+
+
+class TestPrompts(unittest.TestCase):
+    def test_new_prompts_carry_what_the_ai_needs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('01_0s.jpg','02_1s.jpg'):
+                (Path(tmp)/name).touch()
+            text = analysis.prompt_body({},Path(tmp))
+            self.assertTrue('01_0s.jpg' in text and '02_1s.jpg' in text)
+        self.assertIn('示例材料'*10000,analysis.prompt_advice(dict(material='示例材料'*10000)))
+
+    def test_first_line_never_carries_his_words(self):
+        # agy 把第一行记进本人共用的会话索引，清理命令删不掉。
+        with tempfile.TemporaryDirectory() as tmp:
+            for make in (lambda word: analysis.prompt(dict(move=word,guide=word,note=word),Path(tmp)),
+                         lambda word: analysis.prompt_advice(dict(material=word))):
+                self.assertEqual(make('示例一').split('\n')[0],make('示例二').split('\n')[0])
+                self.assertGreater(len(make('示例一').split('\n')[0]),9)
+
+    def test_move_prompt_is_word_for_word(self):
+        # 这段话拿真视频考过，动一个字都要重考，考过了再改这里。
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp)/'01_0.25s.jpg').touch()
+            text = ''.join(analysis.prompt_move(dict(move='示例',guide=guide,note='',grid=grid),Path(tmp))
+                           for guide, grid in (('标准',None),('','4x6')))
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16],'cca6a8a36c08faa3')
+
 
 class TestInstall(unittest.TestCase):
     def test_existing_cert_pin_token_and_configuration(self):
@@ -383,6 +583,10 @@ class TestInstall(unittest.TestCase):
             self.assertEqual(cfg['models'],expected)
             self.assertEqual([cfg['model_timeouts'][m] for m in expected],[150,240,90])
             self.assertEqual(cfg['total_seconds'],500)
+            for kind in ('body','advice'):
+                own = analysis.for_kind(cfg,kind)
+                self.assertEqual([own['model_timeouts'][m] for m in expected],[150,240,150])
+                self.assertEqual(own['total_seconds'],sum(own['model_timeouts'][m] for m in own['models']))  # 最后一个也有时间写完
             del cfg['models'],cfg['model_timeouts']
             cfg.update(model='local-test',attempt_seconds=73,total_seconds=612)
             (etc/'config.json').write_text(json.dumps(cfg))
@@ -546,9 +750,59 @@ class TestInstall(unittest.TestCase):
 
     def test_installer_checks_everything_before_stopping_the_service(self):
         script = DEFAULTS.with_name('install.sh').read_text()
-        for check in ("'-settings'", 'deploy.py" setup'):
+        for check in ("'-settings'", "'-input-format'", 'deploy.py" setup'):
             self.assertIn(check,script)
             self.assertLess(script.index(check),script.index('systemctl stop'))
+
+    def test_old_config_gains_the_new_kinds_and_keeps_his_values(self):
+        claude, high, medium = load_config()['models']
+        with tempfile.TemporaryDirectory() as tmp:
+            etc = Path(tmp)
+            user = pwd.getpwuid(os.getuid()).pw_name
+            config = etc/'config.json'
+            mine = dict(models=[high,medium], model_timeouts={high:201,medium:77}, total_seconds=333, timeout_defaults_version=1, port=13389)
+            config.write_text(json.dumps(mine))
+            def order(cfg):
+                return [analysis.for_kind(cfg,kind)['models'] for kind in ('move','body','advice')]
+            for path in (config, config):
+                self.assertEqual(order(load_config(path)),[[high,medium],[medium,high,claude],[high,claude,medium]])
+                self.assertEqual(analysis.for_kind(load_config(path),'body')['model_timeouts'][high],201)
+                setup(etc,user,sys.executable,'localhost','')  # 第二圈读的是装过一次以后的配置
+            saved = json.loads(config.read_text())
+            self.assertEqual({k:saved[k] for k in mine if k != 'model_timeouts'},{k:v for k,v in mine.items() if k != 'model_timeouts'})
+            self.assertLessEqual(mine['model_timeouts'].items(),saved['model_timeouts'].items())
+            saved['kinds'] = {'body':{'models':['personal'],'model_timeouts':{'personal':31},'total_seconds':40}}
+            config.write_text(json.dumps(saved))
+            setup(etc,user,sys.executable,'localhost','')
+            cfg = load_config(config)
+            self.assertEqual(cfg['kinds'],saved['kinds'])
+            self.assertEqual(order(cfg),[[high,medium],['personal'],[high,medium]])  # 没写的活用公共的
+            self.assertEqual([analysis.for_kind(cfg,kind)['total_seconds'] for kind in ('move','body','advice')],[333,40,333])
+
+    def test_wrong_kinds_are_refused_at_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp)/'config.json'
+            for kinds in ([], None, {'video':{}}, {'body':[]}, {'body':{'model':'x'}}, {'body':{'models':[]}}, {'body':{'models':['x']}},
+                          {'body':{'models':'gemini-helium-high'}}, {'body':{'model_timeouts':{'gemini-helium-high':0}}},
+                          {'advice':{'model_timeouts':[]}}, {'advice':{'total_seconds':0}}, {'advice':{'total_seconds':'9'}}):
+                config.write_text(json.dumps(dict(kinds=kinds)))
+                with self.subTest(kinds=kinds), self.assertRaises(ValueError):
+                    load_config(config)
+            for kinds in ({}, {'body':{}}, {'move':{'total_seconds':9}}):
+                config.write_text(json.dumps(dict(kinds=kinds)))
+                self.assertEqual(load_config(config)['kinds'],kinds)
+
+    def test_installer_copies_every_file_the_service_opens(self):
+        script = DEFAULTS.with_name('install.sh').read_text()
+        listed, = [line.split()[3:-1] for line in script.splitlines() if line.startswith('install -m 0644 coach.py')]
+        self.assertLessEqual({p.name for p in analysis.SCHEMAS.values()},set(listed))
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in listed:
+                shutil.copy(DEFAULTS.with_name(name),tmp)
+            (Path(tmp)/'frames').mkdir()
+            ran = subprocess.run([sys.executable,'-B',str(Path(tmp)/'coach.py'),'--decode-upload','auto',str(Path(tmp)/'frames')],
+                                 input=json.dumps(body_upload()).encode(),stdout=subprocess.PIPE,stderr=subprocess.PIPE)
+            self.assertEqual((ran.stderr,json.loads(ran.stdout)['kind']),(b'','body'))
 
 
 class TestHTTPS(unittest.TestCase):
@@ -561,7 +815,8 @@ class TestHTTPS(unittest.TestCase):
         cls.secrets = etc/'secrets'
         cls.token = (cls.secrets/'token').read_text().strip()
         cls.fake = etc/'agy'
-        cls.fake.write_text('#!' + sys.executable + '\nRESULT = ' + repr(model_result()) + '\n' + FAKE)
+        answers = dict(move=model_result(), body=dict(body_result(),**DRAFTS), advice=dict(advice_result(),**DRAFTS))
+        cls.fake.write_text('#!' + sys.executable + '\nRESULTS = ' + repr(answers) + '\n' + FAKE)
         cls.fake.chmod(0o700)
         cls.tls = ssl.create_default_context(cafile=str(cls.secrets/'cert.pem'))
 
@@ -617,7 +872,8 @@ class TestHTTPS(unittest.TestCase):
         (self.root/'mode').write_text(value)
 
     def timeouts(self, per_model, total):
-        self.cfg.update(model_timeouts=dict.fromkeys(self.models,per_model),total_seconds=total)
+        kinds = {kind:{'models':own['models']} for kind, own in self.cfg['kinds'].items()}  # 三种活用同样的时限
+        self.cfg.update(model_timeouts=dict.fromkeys(self.models,per_model),total_seconds=total,kinds=kinds)
 
     def by_model(self, modes):
         (self.root/'by-model.json').write_text(json.dumps(dict(zip(self.models,modes))))
@@ -659,6 +915,160 @@ class TestHTTPS(unittest.TestCase):
     def raw(self):
         return self.tls.wrap_socket(socket.create_connection(('127.0.0.1',self.port), timeout=2),
                                     server_hostname='localhost')
+
+    def said(self):
+        """每次叫 AI 时，它收到的活和整段话。"""
+        return [json.loads(line) for line in (self.root/'said').read_text().splitlines()]
+
+    def assert_nothing_left(self):
+        self.assert_cleaned()
+        self.assertEqual(list(self.jobs.work.iterdir()),[])
+        for name in ('conversations','brain'):
+            self.assertEqual(list((self.root/'state'/name).iterdir()),[])
+
+    def test_report_and_advice_take_the_same_road(self):
+        for kind, model in (('body','gemini-helium-medium'), ('advice','gemini-helium-high')):
+            obj = UPLOADS[kind]()
+            self.assertEqual(self.post(obj),(202,dict(id=obj['id'],state='waiting',ahead=0)))
+            got = self.finish(obj['id'])
+            self.assertEqual(got,dict(id=obj['id'],state='done',ahead=0,seconds=got['seconds'],result=RESULTS[kind](),error=''))
+            self.assertEqual(self.post(obj),(202,got))
+            self.assertEqual((self.tried()[-1],self.said()[-1][0]),(model,kind))
+            self.assertNotIn('草稿',(self.jobs.saved/(obj['id']+'.json')).read_text())
+            self.assert_nothing_left()
+        self.assertIn('示例材料：最近 5 周练了 12 次。',self.said()[-1][1])
+        self.assertEqual(self.starts(),2)
+        self.now += 86400
+        eventually(lambda: not list(self.jobs.saved.iterdir()))
+        self.assertEqual(self.req('GET','/v1/looks/'+obj['id']),(404,None))
+
+    def test_all_kinds_share_one_queue(self):
+        self.mode('hold')
+        line = [body_upload(), advice_upload(), upload(), advice_upload()]
+        for ahead, obj in enumerate(line):
+            self.assertEqual(self.post(obj),(202,dict(id=obj['id'],state='waiting',ahead=ahead)))
+            eventually(self.starts)
+        for make in UPLOADS.values():
+            self.assertEqual(self.post(make()),(429,{'error':ERRORS[429]}))
+        for obj in (line[1],line[0]):  # 排着的、正在看的，都能不看了
+            self.assertEqual(self.req('DELETE','/v1/looks/'+obj['id']),(204,None))
+            self.assertEqual(self.req('GET','/v1/looks/'+obj['id']),(404,None))
+        eventually(lambda: self.starts() == 2)
+        self.assertEqual(self.req('DELETE','/v1/looks/'+line[3]['id']),(204,None))
+        self.assertEqual(self.post(line[0])[1]['ahead'],1)
+        (self.root/'release').touch()
+        self.assertEqual(self.finish(line[2]['id'])['result'],result())
+        self.assertEqual(self.finish(line[0]['id'])['result'],body_result())
+        self.assertEqual([kind for kind, _ in self.said()],['body','move','body'])
+        self.assertFalse((self.root/'overlap').exists())
+        self.assert_nothing_left()
+
+    def test_each_kind_has_its_own_model_order_and_words(self):
+        claude, high, medium = self.models
+        self.mode('bad-check')
+        for kind, order, words in (('move',[claude,high,medium],'这次没拿到完整的动作点评，请重新提交。'),
+                                   ('body',[medium,high,claude],'这次没把体测单读完整，请再发一次。'),
+                                   ('advice',[high,claude,medium],'这次没把健身报告写完整，请再试一次。')):
+            count = self.starts()
+            obj = UPLOADS[kind]()
+            self.post(obj)
+            self.assertEqual(self.finish(obj['id'],'failed')['error'],words)
+            self.assertEqual(self.tried()[count:],order)
+
+    def test_time_limits_can_differ_by_kind(self):
+        claude, high, medium = self.models
+        self.mode('bad-check')
+        self.cfg['kinds'] = {'body':{'models':[high,claude], 'model_timeouts':{high:1.5}, 'total_seconds':6}, 'advice':{'total_seconds':1.25}}
+        for kind, calls in (('body',[[high,1500],[claude,2200]]), ('advice',[[claude,1250]]), ('move',[[claude,2200],[high,2200],[medium,2200]])):
+            path = self.root/'tried'
+            path.unlink(missing_ok=True)
+            obj = UPLOADS[kind]()
+            self.post(obj)
+            self.finish(obj['id'],'failed')
+            got = [json.loads(line) for line in path.read_text().splitlines()][:len(calls)]
+            self.assertEqual([model for model, _ in got],[model for model, _ in calls])
+            for (_, given), (_, limit) in zip(got,calls):
+                self.assertTrue(limit/2 < int(given[:-2]) <= limit,(kind,given,limit))
+
+    def test_used_up_quota_only_stops_kinds_that_need_that_model(self):
+        claude, high, medium = self.models
+        self.cfg['kinds'] = {'body':{'models':[medium]}, 'advice':{'models':[claude]}}
+        self.by_model(['quota','success','success'])
+        first, blocked, body = advice_upload(), advice_upload(), body_upload()
+        self.post(first)
+        self.assertIn('AI 额度用完了',self.finish(first['id'],'failed')['error'])
+        self.mem = 290
+        # 内存不够时，没额度的活也不用等，马上就能告诉他；有额度的活接着等内存。
+        self.post(blocked)
+        self.assertIn('AI 额度用完了',self.finish(blocked['id'],'failed')['error'])
+        self.post(body)
+        time.sleep(.15)
+        self.assertEqual((self.state(body['id'])['state'],self.tried()),('waiting',[claude]))
+        self.mem = 450
+        self.assertEqual(self.finish(body['id'])['result'],body_result())
+        self.assertEqual(self.tried(),[claude,medium])
+
+    def test_every_model_gets_the_whole_material(self):
+        # 四万个表情有 16 万字节，比 Linux 的一个参数能放的多。
+        text = '\U0001f4aa'*39990+'到这里才完。'
+        self.by_model(['success','quota','success'])  # 写报告先用的那个没额度了，换下一个也要拿到全部材料
+        obj = advice_upload(text)
+        self.assertEqual(self.post(obj)[0],202)
+        self.assertEqual(self.finish(obj['id'])['result'],advice_result())
+        self.assertEqual([text in said for _, said in self.said()],[True,True])
+        self.assert_nothing_left()
+
+    def test_advice_reads_only_the_last_line(self):
+        for mode, state in (('wordy','done'), ('cut-off','failed')):
+            self.mode(mode)
+            obj = advice_upload()
+            self.post(obj)
+            got = self.finish(obj['id'],state)
+        # 写到一半断了，前面提到过额度不等于没额度了。
+        self.assertIn('完整',got['error'])
+        self.assertFalse((self.root/'state/model-quotas.json').exists())
+        self.assert_nothing_left()
+
+    def test_failures_speak_about_the_right_thing(self):
+        def words(kind, **how):
+            obj = UPLOADS[kind]()
+            with patch('jobs.analyze',**how):
+                self.post(obj)
+                return self.finish(obj['id'],'failed')['error']
+        told = {kind:[words(kind,side_effect=OSError('private-demo'))] for kind in UPLOADS}
+        self.mode('hang')
+        self.timeouts(.5,.5)
+        for kind in UPLOADS:
+            obj = UPLOADS[kind]()
+            self.post(obj)
+            told[kind].append(self.finish(obj['id'],'failed')['error'])
+        big = frame(0,padded_jpeg(MAX_JPEG+1))
+        for kind, bad, status in (('move',dict(frames=[frame(0,b'no')]),400), ('move',dict(frames=[big]),413), ('body',dict(frames=[frame(0,b'no')]),400),
+                                  ('body',dict(frames=[big]),413), ('body',dict(note=''),400), ('advice',dict(material=''),400), ('advice',dict(material='字'*40001),400)):
+            got, reply = self.post(dict(UPLOADS[kind](),**bad))
+            self.assertEqual(got,status)
+            told[kind].append(reply['error'])
+        self.assertEqual(told['move'],['服务器没能看完这组画面，请稍后再试。','这次看得太久了，请重新提交。',ERRORS[400],ERRORS[413]])
+        for kind, subject in (('body','体测单'), ('advice','健身报告')):
+            self.assertIn(subject,told[kind][0])
+            for text in told[kind]:
+                self.assertNotRegex(text,'视频|画面|动作|看')
+                self.assertTrue(text.endswith('。'))
+        for obj in (dict(upload(),kind='video'), dict(upload(),kind=[]), dict(upload(),kind=None)):
+            self.assertEqual(self.post(obj),(400,{'error':ERRORS[400]}))
+
+    def test_private_words_stay_out_of_logs_and_records(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            for mode, obj in (('garbage',advice_upload('private-demo-material')), ('login',advice_upload('private-demo-material'*1900)),
+                              ('success',advice_upload('private-demo-material'*1900)), ('noise',body_upload())):
+                self.mode(mode)
+                self.post(obj)
+                self.finish(obj['id'],'done' if mode == 'success' else 'failed')
+        for private in ('private-demo',frame()['jpg']):
+            self.assertNotIn(private,out.getvalue())
+            self.assertFalse(any(private in p.read_text() for p in (self.root/'state').rglob('*') if p.is_file()))
+        self.assert_nothing_left()
 
     def test_auth_before_body_and_no_echo(self):
         self.assertEqual(self.req('GET','/v1/ping'), (200, dict(ok=True,version=1,waiting=0)))
@@ -1256,6 +1666,27 @@ class TestHTTPS(unittest.TestCase):
         finally:
             recovered.close()
 
+    def test_restart_names_what_was_left_unfinished(self):
+        root = self.root/'reboot'
+        (root/'records').mkdir(parents=True)
+        ids = {}
+        for kind in UPLOADS:
+            key = ids[kind] = str(uuid.uuid4())
+            record = dict(id=key,kind=kind,state='looking',started=self.now,finished=0,elapsed=0,result=None,error='')
+            if kind == 'move':
+                del record['kind']  # 旧版服务留下的记录没有这一项
+            (root/'records'/(key+'.json')).write_text(json.dumps(record))
+        recovered = Jobs(root,self.cfg,clock=lambda: self.now)
+        try:
+            told = {kind:recovered.reply(key,True)['error'] for kind, key in ids.items()}
+        finally:
+            recovered.close()
+        self.assertEqual(told['move'],'服务器重新启动了，请重新提交这段视频。')
+        for kind, subject in (('body','体测单'), ('advice','健身报告')):
+            self.assertIn(subject,told[kind])
+            self.assertIn('重新启动',told[kind])
+            self.assertNotRegex(told[kind],'视频|画面')
+
     def test_killed_server_recovers_accepted_upload(self):
         with socket.socket() as listener:
             listener.bind(('127.0.0.1', 0))
@@ -1358,6 +1789,65 @@ class TestFakeServer(unittest.TestCase):
         start = time.monotonic()
         self.assertEqual(self.post(big)[0],202)
         self.assertGreater(time.monotonic()-start,.3)
+
+    def done(self, obj):
+        self.assertEqual(self.post(obj),(202,dict(id=obj['id'],state='waiting',ahead=0)))
+        self.age(obj,8)
+        return self.post(obj)[1]
+
+    def test_made_up_answers_pass_the_real_check(self):
+        for variant in ('normal','doubt','missing','wrong'):
+            self.server.body = variant
+            answer = self.done(body_upload())['result']
+            self.assertEqual(parse_result(0,dict(status='SUCCESS',response=answer),'',None,0,'body'),answer)
+        answer = self.done(advice_upload())['result']
+        self.assertEqual(parse_result(0,dict(status='SUCCESS',response=answer),'',None,0,'advice'),answer)
+        self.assertTrue(all(answer.values()))
+
+    def test_made_up_report_adds_up_except_when_asked_not_to(self):
+        def read(variant):
+            self.server.body = variant
+            answer = self.done(body_upload())['result']
+            return answer, {row['item']:row['value'] for row in answer['values']}
+        def wrong(v):
+            return [abs(v['weight']-v['lean']-v['fat']) > .2, abs(v['fat_percent']-v['fat']/v['weight']*100) > .3,
+                    abs(v['bmi']-v['weight']/(v['height']/100)**2) > .3]
+        answer, v = read('normal')
+        self.assertEqual((set(v),wrong(v)),(set(analysis.METRICS),[False]*3))
+        self.assertTrue(all(row['low'] <= row['high'] and str(row['value']) in row['printed'] for row in answer['values']))
+        odd = read('doubt')[1]
+        self.assertEqual((wrong(odd),[k for k in v if odd[k] != v[k]]),([True,False,False],['lean']))
+        answer, few = read('missing')
+        self.assertTrue(few.items() < v.items() and 'weight' in few and answer['unsure'] and not answer['date'])
+        answer, none = read('wrong')
+        self.assertEqual((answer['is_report'],answer['seen'],none),(False,'no',{}))
+
+    def test_words_in_the_material_choose_what_happens(self):
+        for word, state in (('失败','failed'), ('很慢','looking'), ('排队','waiting'), ('正常','done')):
+            obj = advice_upload(f'示例材料【测试：{word}】')
+            self.post(obj)
+            self.age(obj,8)
+            self.assertEqual(self.post(obj)[1]['state'],state)
+        for word in ('排满了','额度用完'):
+            self.assertEqual(self.post(advice_upload(f'【测试：{word}】'))[0],429)
+        self.server.scenario, self.server.body = 'failed', 'normal'
+        for obj, subject in ((body_upload(),'体测单'), (advice_upload(),'健身报告')):
+            error = self.done(obj)['error']
+            self.assertIn(subject,error)
+            self.assertNotRegex(error,'视频|画面')
+
+    def test_fake_is_as_strict_as_the_real_one(self):
+        self.server.body = 'normal'
+        for obj in (dict(upload(),kind='video'), dict(upload(),kind=[]), body_upload(0), body_upload(5), body_upload(note=''),
+                    body_upload(frames=[frame(1)]), body_upload(frames=[frame(0,b'no')]), body_upload(duration=2), advice_upload(''),
+                    advice_upload('字'*40001), advice_upload('字\0'), advice_upload(note=''), advice_upload(frames=[])):
+            status, reply = self.post(obj)
+            self.assertEqual(status,400)
+            if obj['kind'] in ('body','advice'):
+                self.assertNotRegex(reply['error'],'视频|画面')
+        for obj in (body_upload(1), body_upload(4), advice_upload('字'*40000), upload(kind='move',frames=[frame(0)])):
+            self.assertEqual(self.post(obj)[0],202)
+            self.age(obj,8)
 
 
 if __name__ == '__main__':

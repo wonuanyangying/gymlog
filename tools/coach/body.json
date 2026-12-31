@@ -1,0 +1,159 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "draft_page",
+    "draft_rows",
+    "draft_checks",
+    "is_report",
+    "seen",
+    "date",
+    "time",
+    "values",
+    "unsure",
+    "film"
+  ],
+  "properties": {
+    "draft_page": {
+      "type": "string",
+      "maxLength": 1500
+    },
+    "draft_rows": {
+      "type": "array",
+      "maxItems": 120,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "block",
+          "text",
+          "state"
+        ],
+        "properties": {
+          "block": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "clear",
+              "blurry",
+              "covered",
+              "cut"
+            ]
+          }
+        }
+      }
+    },
+    "draft_checks": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "maxLength": 800
+      }
+    },
+    "is_report": {
+      "type": "boolean"
+    },
+    "seen": {
+      "type": "string",
+      "enum": [
+        "full",
+        "partly",
+        "no"
+      ]
+    },
+    "date": {
+      "type": "string",
+      "maxLength": 10
+    },
+    "time": {
+      "type": "string",
+      "maxLength": 5
+    },
+    "values": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "item",
+          "printed",
+          "value",
+          "low",
+          "high"
+        ],
+        "properties": {
+          "item": {
+            "type": "string",
+            "enum": [
+              "weight",
+              "muscle",
+              "fat",
+              "fat_percent",
+              "lean",
+              "water",
+              "bmi",
+              "waist_hip",
+              "basal",
+              "visceral",
+              "score",
+              "kcal",
+              "muscle_control",
+              "fat_control",
+              "height",
+              "left_arm_muscle",
+              "left_arm_fat",
+              "left_arm_fat_percent",
+              "right_arm_muscle",
+              "right_arm_fat",
+              "right_arm_fat_percent",
+              "trunk_muscle",
+              "trunk_fat",
+              "trunk_fat_percent",
+              "left_leg_muscle",
+              "left_leg_fat",
+              "left_leg_fat_percent",
+              "right_leg_muscle",
+              "right_leg_fat",
+              "right_leg_fat_percent"
+            ]
+          },
+          "printed": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1
+          },
+          "value": {
+            "type": "number"
+          },
+          "low": {
+            "type": "number"
+          },
+          "high": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "unsure": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "maxLength": 300
+      }
+    },
+    "film": {
+      "type": "string",
+      "maxLength": 300
+    }
+  }
+}

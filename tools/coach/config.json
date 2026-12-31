@@ -6,6 +6,12 @@
     "gemini-helium-high": 240,
     "gemini-helium-medium": 90
   },
+  "kinds": {
+    "body": {"models": ["gemini-helium-medium", "gemini-helium-high", "claude-opus-5-5-medium"],
+             "model_timeouts": {"gemini-helium-medium": 150}, "total_seconds": 540},
+    "advice": {"models": ["gemini-helium-high", "claude-opus-5-5-medium", "gemini-helium-medium"],
+               "model_timeouts": {"gemini-helium-medium": 150}, "total_seconds": 540}
+  },
   "timeout_defaults_version": 1,
   "total_seconds": 500,
   "min_available_mib": 420, "memory_poll_seconds": 5,

@@ -5,7 +5,7 @@ import tempfile
 import threading, time
 from pathlib import Path
 from contextlib import contextmanager
-from analysis import AnalysisError, ModelQuotas, analyze, reap, save, sync_dir, valid_id
+from analysis import SAY, AnalysisError, ModelQuotas, analyze, for_kind, reap, save, sync_dir, valid_id
 
 class RequestError(Exception):
     pass
@@ -41,7 +41,7 @@ class Jobs:
                 raise ValueError('任务记录损坏')
             self.records[job['id']] = job
             if job['state'] in ('looking', 'waiting'):
-                self.finish(job, None, '服务器重新启动了，请重新提交这段视频。')
+                self.finish(job, None, SAY[job.get('kind', 'move')]['restarted'])  # 旧版留下的没写 kind
         self.expire()
         self.worker = threading.Thread(target=self.run)
         self.worker.start()
@@ -112,7 +112,8 @@ class Jobs:
                 directory = Path(tempfile.mkdtemp(dir=self.work))
                 try:
                     frames.rename(directory/'frames')
-                    job = dict(id=key, state='waiting', started=0, finished=0, elapsed=0, result=None, error='')
+                    job = dict(id=key, kind=fields.get('kind', 'move'), state='waiting', started=0, finished=0, elapsed=0,
+                               result=None, error='')
                     self.persist(job)
                 except BaseException:
                     shutil.rmtree(directory)
@@ -145,22 +146,23 @@ class Jobs:
                 self.cv.wait_for(lambda: self.closing or (self.pending and not self.uploading))
                 if self.closing:
                     return
-                if not self.ready() and not self.quotas.blocked_until(self.cfg['models']):
+                key = next(iter(self.pending))
+                job = self.records[key]
+                if not self.ready() and not self.quotas.blocked_until(for_kind(self.cfg, job['kind'])['models']):
                     self.cv.wait(self.cfg['memory_poll_seconds'])
                     continue
-                key = next(iter(self.pending))
                 fields, directory = self.pending.pop(key)
-                job = self.records[key]
                 self.cancel.clear()
                 job.update(state='looking', started=self.clock())
                 self.persist(job)
                 self.active = job
-            result, error = None, '服务器没能看完这组画面，请稍后再试。'
+            say = SAY[job['kind']]
+            result, error = None, say['broken']
             try:
                 result = analyze(self.cfg, fields, directory/'frames', self.marker, self.cancel, self.ready, self.quotas)
                 error = ''
             except (AnalysisError, OSError, subprocess.SubprocessError, ValueError) as e:
-                error = str(e) if isinstance(e, AnalysisError) else error
+                error = say.get(str(e), str(e)) if isinstance(e, AnalysisError) else error
             finally:
                 with self.cv:
                     self.active = None
