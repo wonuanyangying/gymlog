@@ -9,6 +9,8 @@ Restart=on-failure
 RestartSec=5
 TimeoutStopSec=10
 UMask=0077
+# agy 每次运行都会另起一个后台更新。这里的程序目录只读，更不成，白占内存，还会在本人的 agy 里记下“更新失败”
+Environment=AGY_CLI_DISABLE_AUTO_UPDATE=true
 StateDirectory=gymlog-coach
 StateDirectoryMode=0700
 LoadCredential=config.json:/etc/gymlog-coach/config.json
@@ -23,7 +25,8 @@ OOMPolicy=kill
 CPUQuota=50%
 CPUWeight=10
 Nice=10
-TasksMax=96
+# 最多 32 条连接各占一个线程，其余留给 agy
+TasksMax=120
 LimitCORE=0
 NoNewPrivileges=yes
 ProtectSystem=strict

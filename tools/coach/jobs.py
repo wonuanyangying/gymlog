@@ -29,7 +29,7 @@ class Jobs:
         self.work, self.saved, self.marker = root/'work', root/'records', root/'cleanup.json'
         self.saved.mkdir(parents=True, exist_ok=True)
         shutil.rmtree(self.work, ignore_errors=True)
-        self.work.mkdir()
+        self.work.mkdir(exist_ok=True)  # 上次留下删不掉的东西，也不能让服务起不来
         self.records, self.pending = {}, {}
         self.active, self.closing = None, False
         self.cv, self.cancel = threading.Condition(), threading.Event()
@@ -105,7 +105,8 @@ class Jobs:
         key = fields['id']
         with self.cv:
             self.expire()
-            if key not in self.records:
+            known = key in self.records
+            if not known:
                 if len(self.pending) >= 3:
                     raise RequestError(429)
                 directory = Path(tempfile.mkdtemp(dir=self.work))
@@ -118,7 +119,8 @@ class Jobs:
                     raise
                 self.records[key], self.pending[key] = job, (fields, directory)
                 self.cv.notify_all()
-            return self.reply(key)
+            # 手机没收到第一次的回信才会重发，看完的要把结论一起带回去。
+            return self.reply(key, known)
 
     def delete(self, key):
         with self.cv:
@@ -163,7 +165,8 @@ class Jobs:
                 with self.cv:
                     self.active = None
                     self.cv.notify_all()
-                    shutil.rmtree(directory)
+                    # agy 若留下只读文件夹，会删不净。画面照样删，结论也要存好，不能让服务停在这里。
+                    shutil.rmtree(directory, ignore_errors=True)
                     if self.records.get(key) is job:
                         self.finish(job, result, error)
 
@@ -173,4 +176,4 @@ class Jobs:
             self.cancel.set()
             self.cv.notify_all()
         self.worker.join()
-        shutil.rmtree(self.work)  # 排队记录留给下次启动标记为失败。
+        shutil.rmtree(self.work, ignore_errors=True)  # 排队记录留给下次启动标记为失败。

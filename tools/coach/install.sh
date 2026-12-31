@@ -8,18 +8,21 @@ user=${COACH_USER:-${SUDO_USER:-}}
 user_home=$(getent passwd "$user" | cut -d: -f6)
 agy=${AGY_BIN:-$(runuser -u "$user" -- env PATH="$user_home/.local/bin:/usr/local/bin:/usr/bin:/bin" sh -c 'command -v agy')}
 agy=$(realpath -e -- "$agy")
+# 不认这个参数的旧版 agy，每一段都会看失败。
+runuser -u "$user" -- env HOME="$user_home" "$agy" --help 2>&1 | grep -q -e '-settings' || { echo 'agy 太旧，不认 --settings。请先更新 agy。' >&2; exit 1; }
 code=/opt/gymlog-coach
 etc=/etc/gymlog-coach
 state=/var/lib/gymlog-coach
 unit=/etc/systemd/system/gymlog-coach.service
 install -d -m 0755 "$code"
 install -d -m 0700 "$etc"
-if [ -f "$unit" ]; then systemctl stop gymlog-coach; fi
 install -d -m 0700 -o "$user" -g "$(id -gn "$user")" "$state" "$state/conversations" "$state/brain"
 rm -rf -- "$state/login" "$code/frames.py"
 runuser -u "$user" -- mkdir -p "$user_home/.gemini/antigravity-cli/conversations" "$user_home/.gemini/antigravity-cli/brain" "$user_home/.gemini/antigravity/brain"
 install -m 0644 coach.py analysis.py jobs.py schema.json config.json deploy.py coach.service "$code/"
 host=$(/usr/bin/python3 -B "$code/deploy.py" setup "$etc" "$user" "$agy" "${1:-}" "${2:-}")
+# 上面有一样不对就到不了这里，手机还连着原来那份。
+if [ -f "$unit" ]; then systemctl stop gymlog-coach; fi
 install -m 0644 "$etc/coach.service" "$unit"
 systemctl daemon-reload
 systemctl enable --now gymlog-coach

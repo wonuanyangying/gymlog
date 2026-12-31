@@ -19,6 +19,7 @@ from uuid import UUID
 
 MAX_IMAGE = 1024 * 1024
 MAX_BODY = 8 * 1024 * 1024
+INLINE, WAIT = 64 * 1024, 60
 
 CASES = ("normal", "clean", "unclear", "wrong", "queue", "failed", "slow", "full", "quota")
 BY_NOTE = dict(zip(("正常", "没问题", "看不清", "不是这个动作", "排队", "失败", "很慢", "排满了", "额度用完"), CASES))
@@ -117,6 +118,34 @@ class Handler(BaseHTTPRequestHandler):
         value = self.path[len(prefix):]
         return value if self.path.startswith(prefix) and valid_id(value) else None
 
+    def answer(self, job):
+        start, scenario, last = self.server.jobs[job]
+        age = int(time.monotonic() - start)
+        waiting = 20 if scenario == "queue" else 2
+        finish = 3600 if scenario == "slow" else waiting + 5
+        body = dict(id=job, seconds=age, ahead=0)
+        if age < waiting:
+            body.update(state="waiting", ahead=3 if scenario == "queue" else 0)
+        elif age < finish:
+            body.update(state="looking")
+        elif scenario == "failed":
+            body.update(state="failed", error="这次分析中断了，请重新选一段。")
+        else:
+            body.update(state="done", result=result(scenario, last))
+        return body
+
+    def my_turn(self, size):
+        """真服务看着一段时，内存只够它一个用，大包要等它看完才收。"""
+        end = time.monotonic() + WAIT
+        while size > INLINE:
+            with self.server.lock:
+                if all(self.answer(job)["state"] not in ("waiting", "looking") for job in self.server.jobs):
+                    break
+            if time.monotonic() >= end:
+                return False
+            time.sleep(.05)
+        return True
+
     def do_POST(self):
         if not self.authorized():
             return
@@ -126,6 +155,8 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", "0"))
             if not 1 <= size <= MAX_BODY:
                 return self.reply(413, {"error": "画面太大了，请选一段短一点的视频。"})
+            if not self.my_turn(size):
+                return self.reply(503, {"error": "服务器暂时忙不过来，请稍后再试。"})
             body = json.loads(self.rfile.read(size))
             if not valid_request(body):
                 return self.reply(400, {"error": "画面的格式不对，请重新选视频。"})
@@ -136,15 +167,16 @@ class Handler(BaseHTTPRequestHandler):
         job = body["id"]
         scenario = BY_NOTE.get(body["note"], self.server.scenario)
         with self.server.lock:
-            if job not in self.server.jobs:
+            known = job in self.server.jobs
+            if not known:
                 if scenario in ("quota", "full"):
                     msg = "今天的额度用完了，明天再试。" if scenario == "quota" else "队列满了，过一会儿再发。"
                     return self.reply(429, {"error": msg})
                 # app 最短发一秒（四帧）。单张模式则直接知道最后一帧的时间。
                 last = max(.75 if body.get("grid") else 0, body["frames"][-1]["t"])
                 self.server.jobs[job] = (time.monotonic(), scenario, last)
-            _, scenario, _ = self.server.jobs[job]
-        self.reply(202, dict(id=job, state="waiting", ahead=3 if scenario == "queue" else 0))
+            body = self.answer(job) if known else dict(id=job, state="waiting", ahead=3 if scenario == "queue" else 0)
+        self.reply(202, body)
 
     def do_GET(self):
         if not self.authorized():
@@ -159,22 +191,8 @@ class Handler(BaseHTTPRequestHandler):
             if saved and time.monotonic() - saved[0] >= 86400:
                 self.server.jobs.pop(job)
                 saved = None
-        if not saved:
-            return self.reply(404, {"error": "这条分析已经删除或过期。"})
-        start, scenario, last = saved
-        age = int(time.monotonic() - start)
-        waiting = 20 if scenario == "queue" else 2
-        finish = 3600 if scenario == "slow" else waiting + 5
-        body = dict(id=job, seconds=age, ahead=0)
-        if age < waiting:
-            body.update(state="waiting", ahead=3 if scenario == "queue" else 0)
-        elif age < finish:
-            body.update(state="looking")
-        elif scenario == "failed":
-            body.update(state="failed", error="这次分析中断了，请重新选一段。")
-        else:
-            body.update(state="done", result=result(scenario, last))
-        self.reply(200, body)
+            body = self.answer(job) if saved else {"error": "这条分析已经删除或过期。"}
+        self.reply(200 if saved else 404, body)
 
     def do_DELETE(self):
         if not self.authorized():

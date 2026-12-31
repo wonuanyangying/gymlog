@@ -4,10 +4,13 @@ import contextlib
 import fcntl
 import hashlib
 import http.client
+import http.server
 import io
 import json
 import os
 import pwd
+import shutil
+import signal
 import socket
 import ssl
 import subprocess
@@ -16,12 +19,14 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import uuid
 from pathlib import Path
 
 from unittest.mock import patch
+import fake
 from analysis import AnalysisError, ModelQuotas, QuotaError, load_config, prompt, result as parse_result
-from coach import DEFAULTS, ERRORS, MAX_BODY, MAX_JPEG, Server, upload as parse_upload
+from coach import DEFAULTS, ERRORS, MAX_BODY, MAX_JPEG, Server, origin, upload as parse_upload
 from deploy import check as check_install
 from deploy import setup
 from jobs import Jobs, RequestError
@@ -59,8 +64,23 @@ args = sys.argv
 base = Path.home().parent
 assert Path.home() == base/'home'
 store = Path.home()/'.gemini/antigravity-cli'
+def updater(out=subprocess.DEVNULL):
+    # 真 agy 每次运行都会另开一个会话跑后台更新，正事办完它还在。
+    procs = next((base/'cgroup').rglob('cgroup.procs'))
+    known = procs.read_text()
+    late = "import os,sys,time; open(sys.argv[1],'a').write(str(os.getpid())+chr(10)); time.sleep(30)"
+    subprocess.Popen([sys.executable, '-c', late, str(procs)], start_new_session=True,
+                     stdout=out, stderr=out)
+    while procs.read_text() == known: time.sleep(.01)
+    return known.split()
 if args[1:3] == ['conversations','clean']:
     assert args[3] == '--yes' and len(args) == 5
+    if (base/'cgroup').exists():
+        try:
+            os.kill(int(updater()[-1]), 0)
+            (base/'seen-while-cleaning').touch()
+        except ProcessLookupError:
+            pass
     key = str(uuid.UUID(args[4]))
     with (base/'clean-calls').open('a') as f:
         print(key, file=f)
@@ -74,7 +94,7 @@ if args[1:3] == ['conversations','clean']:
     sys.exit(0)
 model = args[args.index('--model') + 1]
 assert all(s in args for s in ('-p', '--model', '--sandbox', '--disable-slash-commands',
-                               '--print-timeout', '--no-server', '--output-format', '--json-schema'))
+                               '--settings', '--print-timeout', '--no-server', '--output-format', '--json-schema'))
 assert args[args.index('--output-format') + 1] == 'json'
 rules = json.loads(Path(args[args.index('--json-schema')+1]).read_bytes())
 assert {'seen','measures','checks'} <= set(rules['required'])
@@ -89,6 +109,7 @@ except BlockingIOError:
     raise
 with (base/'starts').open('a') as f:
     print(os.getpid(), file=f)
+(base/'settings').write_text(args[args.index('--settings')+1])
 with (base/'tried').open('a') as f:
     print(json.dumps([model,args[args.index('--print-timeout')+1]]),file=f)
 modes = base/'by-model.json'
@@ -121,6 +142,15 @@ if mode == 'slow':
 if mode == 'child':
     child = "import fcntl,sys,time; f=open(sys.argv[1],'w'); fcntl.flock(f,fcntl.LOCK_EX); f.write('1'); f.flush(); time.sleep(30)"
     subprocess.Popen([sys.executable, '-c', child, str(base/'child-lock')])
+if mode == 'updater':
+    updater()
+if mode == 'holds-output':
+    updater(None)
+if mode == 'readonly':
+    locked = Path(os.environ['TMPDIR'])/'locked'
+    locked.mkdir()
+    (locked/'x').touch()
+    locked.chmod(0o500)
 if mode in ('hang', 'child') or (mode == 'hang-once' and len((base/'starts').read_text().splitlines()) == 1):
     time.sleep(30)
 if mode == 'noise':
@@ -203,6 +233,13 @@ class TestFrames(unittest.TestCase):
             with self.assertRaises((RequestError, ValueError)):
                 self.parse(data, mode)
 
+    def test_empty_guide_falls_back_to_common_standard(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for guide, needed in (('',True), ('  ',True), ('看脚跟有没有离地。',False)):
+                fields = self.parse(upload(guide=guide))
+                self.assertEqual(fields['guide'],guide)
+                self.assertEqual('没有给要领，按这个动作通常的标准看' in prompt(fields,Path(tmp)),needed)
+
     def test_clip_duration_and_last_timestamp(self):
         self.assertEqual(self.parse(upload(frames=[frame(0),frame(7)]))['duration'],7)
         self.assertEqual(self.parse(upload(grid='2x5',duration=13))['duration'],13)
@@ -281,9 +318,16 @@ class TestOutput(unittest.TestCase):
         item = model_result()
         for key, data in [('structured_output', item), ('structuredOutput', json.dumps(item)),
                           ('response', json.dumps(item)), ('response', '```json\n'+json.dumps(item)+'\n```'),
+                          ('response', '\n ```JSON '+json.dumps(item)+'```\n\n'), ('response', '```\n'+json.dumps(item)),
                           ('output', {'result': item}), ('result', item)]:
             self.assertEqual(self.parse({'status': 'SUCCESS', key: data}), result())
         self.assertEqual(self.parse(dict(status='SUCCESS', structured_output={'seen':'bogus'}, response=item)),result())
+
+    def test_blank_lines_do_not_stall_the_service(self):
+        start = time.monotonic()
+        with self.assertRaises(AnalysisError):
+            self.parse(dict(status='SUCCESS',response='x'+'\n'*40000+'x'))
+        self.assertLess(time.monotonic()-start,.5)
 
     def test_bad_output(self):
         fix = dict(title='抬脚', what='脚跟离地', how='踩稳', level='must', when=.25)
@@ -405,7 +449,37 @@ class TestInstall(unittest.TestCase):
             saved = load_config(config)
             self.assertEqual((saved['model_timeouts']['gemini-helium-high'],saved['total_seconds']),(150,420))
 
-    def test_self_check_uses_public_hostname_and_peer_fingerprint(self):
+    def test_reinstall_raises_old_connection_limit_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            etc = Path(tmp)
+            user = pwd.getpwuid(os.getuid()).pw_name
+            config = etc/'config.json'
+            for before, after in (({'max_connections':8},32), ({'max_connections':12},12),
+                                  ({'max_connections':8,'max_connections_per_ip':4},8)):
+                config.write_text(json.dumps(before))
+                setup(etc,user,sys.executable,'localhost','')
+                cfg = json.loads(config.read_text())
+                self.assertEqual((cfg['max_connections'],cfg['max_connections_per_ip']),(after,4))
+
+    def test_blank_address_asks_cloud_before_reusing_an_old_ip(self):
+        old, new, offline = '203.0.113.10', b'203.0.113.99\n', urllib.error.URLError('offline')
+        with tempfile.TemporaryDirectory() as tmp:
+            etc = Path(tmp)
+            def install(saved, answer, typed=''):
+                (etc/'address').write_text(saved)
+                with patch('deploy.build_opener') as opener:
+                    opener.return_value.open.side_effect = [io.BytesIO(answer) if isinstance(answer,bytes) else answer]
+                    host = setup(etc,pwd.getpwuid(os.getuid()).pw_name,sys.executable,typed,'')
+                    return host, opener.return_value.open.call_count
+            for saved, answer, host in ((old,new,'203.0.113.99'), (old,offline,old), (old,b'',old), (old,b'<html>',old), ('',new,'203.0.113.99')):
+                with self.subTest(saved=saved,answer=answer):
+                    self.assertEqual(install(saved,answer),(host,1))
+            self.assertEqual(install('coach.example',new),('coach.example',0))
+            self.assertEqual(install(old,new,'198.51.100.7'),('198.51.100.7',0))
+            with self.assertRaisesRegex(SystemExit,'公网 IP'):
+                install('',offline)
+
+    def test_self_check_compares_fingerprint_and_records_the_new_ip(self):
         with tempfile.TemporaryDirectory() as tmp:
             etc = Path(tmp)
             host = setup(etc, pwd.getpwuid(os.getuid()).pw_name, sys.executable, 'coach.example', '')
@@ -423,9 +497,16 @@ class TestInstall(unittest.TestCase):
                         self.assertIn(hashlib.sha256(pin).hexdigest(), output)
                         self.assertTrue((etc/'secrets/token').read_text().strip() in output)
                         self.assertIn(f"https://{host}:{cfg['port']}", output)
-                        with self.assertRaises(SystemExit):
-                            check_install(etc, 'wrong.example')
-                        self.assertEqual((etc/'address').read_text().strip(),host)
+                        # 换了公网 IP，证书里写的还是旧地址。手机只认指纹，照样能连。
+                        self.assertIn(f"https://203.0.113.99:{cfg['port']}", check_install(etc, '203.0.113.99'))
+                        self.assertEqual((etc/'address').read_text().strip(),'203.0.113.99')
+                        other = etc/'other'
+                        other.mkdir()
+                        setup(other, pwd.getpwuid(os.getuid()).pw_name, sys.executable, host, '')
+                        (etc/'secrets/cert.pem').write_bytes((other/'secrets/cert.pem').read_bytes())
+                        with patch('deploy.time.sleep'), self.assertRaises(SystemExit):
+                            check_install(etc, host)
+                        self.assertEqual((etc/'address').read_text().strip(),'203.0.113.99')
                     finally:
                         server.shutdown()
                         thread.join()
@@ -457,6 +538,13 @@ class TestInstall(unittest.TestCase):
             self.assertIn('BindReadOnlyPaths=-/run/systemd/resolve/stub-resolv.conf:/etc/resolv.conf',lines)
             self.assertEqual([s for s in lines if s.startswith(('IPAddressAllow=','IPAddressDeny='))],
                              ['IPAddressDeny=169.254.169.254/32'])
+            self.assertIn('Environment=AGY_CLI_DISABLE_AUTO_UPDATE=true',lines)
+
+    def test_installer_checks_everything_before_stopping_the_service(self):
+        script = DEFAULTS.with_name('install.sh').read_text()
+        for check in ("'-settings'", 'deploy.py" setup'):
+            self.assertIn(check,script)
+            self.assertLess(script.index(check),script.index('systemctl stop'))
 
 
 class TestHTTPS(unittest.TestCase):
@@ -658,6 +746,24 @@ class TestHTTPS(unittest.TestCase):
         self.assertEqual(self.req('DELETE',url),(204,None))
         self.assertEqual(self.req('GET',url),(404,None))
         self.assertEqual(list(self.jobs.saved.iterdir()),[])
+
+    def test_repost_carries_the_same_answer_as_get(self):
+        self.mode('hold')
+        obj, bad = upload(guide=''), upload()
+        self.assertEqual(set(self.post(obj)[1]),{'id','state','ahead'})
+        eventually(self.starts)
+        self.now += 3
+        self.assertEqual(self.post(obj),(202,self.state(obj['id'])))
+        self.assertEqual(self.post(obj)[1]['seconds'],3)
+        (self.root/'release').touch()
+        self.finish(obj['id'])
+        self.assertEqual(self.post(obj)[1]['result'],result())
+        self.mode('login')
+        self.post(bad)
+        self.finish(bad['id'],'failed')
+        self.assertEqual(self.post(bad),(202,self.state(bad['id'])))
+        self.assertIn('登录',self.post(bad)[1]['error'])
+        self.assertEqual(self.starts(),2)
 
     def test_quota_switches_then_skips_until_reset(self):
         first, second, _ = self.models
@@ -911,16 +1017,105 @@ class TestHTTPS(unittest.TestCase):
         self.assertNotIn(old,calls)
         self.assertNotIn(fresh,calls)
 
-    def test_failed_clean_is_retried_without_overwriting_journal(self):
-        (self.root/'clean-paused').touch()
+    def test_session_settings_replace_personal_permissions(self):
         obj = upload()
+        with patch.dict(os.environ, CREDENTIALS_DIRECTORY='/run/credentials/demo.service'):
+            self.post(obj)
+            self.finish(obj['id'])
+        settings = json.loads((self.root/'settings').read_text())
+        # 空的允许清单会顶掉他自己点过的“总是允许”，不是和它合并。
+        self.assertEqual(settings['permissions']['allow'],[])
+        self.assertEqual((settings['allowNonWorkspaceAccess'],settings['toolPermission']),(False,'request-review'))
+        self.assertEqual(set(settings['permissions']['deny']),
+                         {'command(*)','unsandboxed(*)','write_file(*)','mcp(*)','read_url(*)','search_web(*)',
+                          'read_file(/run/credentials/demo.service)', f'read_file({self.home}/.gemini)'})
+
+    def test_background_updater_in_another_session_is_collected(self):
+        def alive(pid, sig=0):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid,sig)
+                return True
+        # 留下的进程占着输出管道时，要先收掉它，不然会白等到超时，把结论丢了。
+        # 在终端里手动跑时，同组的是他自己的程序，一个都不能碰。
+        for mode, own, left in (('updater','/system.slice/gymlog-coach.service',0),
+                                ('holds-output','/system.slice/gymlog-coach.service',0), ('updater','/user.slice/session-1.scope',2)):
+            self.mode(mode)
+            group = self.root/'cgroup'/own[1:]
+            group.mkdir(parents=True)
+            (group/'cgroup.procs').write_text(f'0\n{os.getpid()}\n')
+            (self.root/'own').write_text(f'1:name=systemd:/x\n0::{own}\n')
+            obj = upload()
+            with patch('analysis.CGROUP',(self.root/'own',self.root/'cgroup'),create=True):
+                self.post(obj)
+                self.assertEqual(self.finish(obj['id'])['result'],result())
+            pids = [int(p) for p in (group/'cgroup.procs').read_text().split()[2:]]
+            self.assertEqual(len(pids),2)
+            self.assertEqual([alive(p,signal.SIGKILL) for p in pids].count(True),left)
+            self.assertEqual((self.root/'seen-while-cleaning').exists(),bool(left))
+            shutil.rmtree(self.root/'cgroup')
+
+    def test_failed_clean_deletes_files_and_moves_on(self):
+        (self.root/'clean-paused').touch()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            for _ in range(2):
+                obj = upload(note='private-demo-note')
+                self.post(obj)
+                self.assertEqual(self.finish(obj['id'])['result'],result())
+                self.assert_cleaned()
+        self.assertEqual(self.starts(),2)
+        self.assertEqual(len(set(out.getvalue().splitlines())),1)
+        for private in (*(self.root/'created').read_text().split(),'private-demo'):
+            self.assertNotIn(private,out.getvalue())
+
+    def test_read_only_leftovers_do_not_stop_the_service(self):
+        def unlock():
+            for path in self.root.rglob('locked'):
+                path.chmod(0o700)
+        self.addCleanup(unlock)
+        self.mode('readonly')
+        for _ in range(2):
+            obj = upload()
+            self.post(obj)
+            self.assertEqual(self.finish(obj['id'])['result'],result())
+        self.assertEqual(list(self.jobs.work.rglob('*.jpg')),[])
+        locked = self.root/'reboot/work/old/locked'
+        locked.mkdir(parents=True)
+        (locked/'x').touch()
+        locked.chmod(0o500)
+        Jobs(self.root/'reboot',self.cfg).close()
+
+    def test_missing_clean_command_does_not_block_the_queue(self):
+        import analysis
+        run = subprocess.run
+        for error in (FileNotFoundError('agy'), subprocess.TimeoutExpired('agy',15)):
+            def broken(cmd, **kwargs):
+                if 'clean' in cmd:
+                    raise error
+                return run(cmd, **kwargs)
+            obj = upload()
+            with contextlib.redirect_stdout(io.StringIO()), patch.object(analysis.subprocess,'run',side_effect=broken):
+                self.post(obj)
+                self.finish(obj['id'])
+            self.assertEqual(list((self.root/'state/brain').iterdir()),[])
+            self.assertFalse(self.jobs.marker.exists())
+
+    def test_undeletable_session_stops_without_overwriting_journal(self):
+        store = self.root/'state/conversations'
+        self.mode('hold')
+        obj, following = upload(), upload()
         self.post(obj)
-        self.finish(obj['id'],'failed')
-        self.assertTrue(self.jobs.marker.exists())
-        following = upload()
-        self.post(following)
-        self.assertEqual(self.starts(),1)
-        (self.root/'clean-paused').unlink()
+        eventually(lambda: (self.root/'created').exists())
+        store.chmod(0o500)
+        try:
+            (self.root/'release').touch()
+            self.finish(obj['id'],'failed')
+            self.assertTrue(self.jobs.marker.exists())
+            self.post(following)
+            time.sleep(.2)
+            self.assertEqual((self.starts(),self.state(following['id'])['state']),(1,'waiting'))
+        finally:
+            store.chmod(0o700)
         self.finish(following['id'])
         self.assert_cleaned()
 
@@ -935,8 +1130,7 @@ class TestHTTPS(unittest.TestCase):
         self.assertEqual(self.req('GET','/v1/looks/'+obj['id']),(404,None))
 
     def test_handshake_header_and_body_deadlines(self):
-        self.cfg.update(handshake_seconds=.8, header_seconds=.8, body_seconds=.8)
-        self.server.slots = threading.BoundedSemaphore(2)
+        self.cfg.update(handshake_seconds=.8, header_seconds=.8, body_seconds=.8, max_connections=2)
         with socket.create_connection(('127.0.0.1',self.port),timeout=2) as stalled, self.raw() as header:
             header.sendall(b'GET /')
             time.sleep(.45)
@@ -956,6 +1150,53 @@ class TestHTTPS(unittest.TestCase):
             s.settimeout(.6)
             self.assertIn(b'503',s.recv(1024))
         self.assertEqual(self.req('GET','/v1/ping')[0],200)
+
+    def test_stranger_holding_connections_does_not_lock_the_owner_out(self):
+        server = Server(dict(self.cfg, listen='::'), self.secrets, self.jobs)
+        thread = threading.Thread(target=server.serve_forever, args=(.025,))
+        thread.start()
+        port, strangers = server.server_address[1], []
+        try:
+            for _ in range(12):
+                strangers.append(socket.create_connection(('127.0.0.1',port),timeout=2))
+            conn = http.client.HTTPSConnection('::1', port, context=self.tls, timeout=2)
+            with contextlib.closing(conn):
+                conn.request('GET','/v1/ping',headers={'Authorization':'Bearer '+self.token})
+                self.assertEqual(conn.getresponse().status,200)
+            turned_away = 0
+            for s in strangers:
+                s.settimeout(.05)
+                with contextlib.suppress(socket.timeout):
+                    turned_away += s.recv(1) == b''
+            self.assertEqual(turned_away,8)
+        finally:
+            for s in strangers:
+                s.close()
+            server.shutdown()
+            server.server_close()
+            thread.join()
+        self.assertEqual(server.busy,[])
+
+    def test_every_way_out_gives_the_connection_back(self):
+        def knock(data):
+            with socket.create_connection(('127.0.0.1',self.port),timeout=2) as s, contextlib.suppress(OSError):
+                s.sendall(data)
+                s.recv(64)
+        for _ in range(6):
+            knock(b'not a handshake')
+            with contextlib.redirect_stdout(io.StringIO()), patch.object(threading.Thread,'start',side_effect=RuntimeError("can't start new thread")):
+                knock(b'x')
+            with contextlib.redirect_stdout(io.StringIO()), patch.object(self.server,'route',side_effect=KeyError('bug')), contextlib.suppress(OSError, http.client.HTTPException):
+                self.req('GET','/v1/ping')
+            self.assertEqual(self.req('GET','/v1/ping')[0],200)
+        eventually(lambda: not self.server.busy)
+
+    def test_one_household_counts_as_one_source(self):
+        same = origin('2001:db8:1:2::5')
+        self.assertEqual(origin('2001:db8:1:2:ffff:1:2:3%en0'),same)
+        self.assertNotEqual(origin('2001:db8:1:3::5'),same)
+        self.assertEqual(origin('::ffff:203.0.113.9'),origin('203.0.113.9'))
+        self.assertNotEqual(origin('203.0.113.8'),origin('203.0.113.9'))
 
     def test_restart_marks_unfinished_and_keeps_completed(self):
         root = self.root/'reboot'
@@ -1038,6 +1279,58 @@ class TestHTTPS(unittest.TestCase):
                 if proc.poll() is None:
                     proc.terminate()
                 proc.wait(timeout=5)
+
+
+class TestFakeServer(unittest.TestCase):
+    def setUp(self):
+        self.server = http.server.ThreadingHTTPServer(('127.0.0.1',0),fake.Handler)
+        self.server.authorization, self.server.scenario = b'Bearer demo', 'normal'
+        self.server.jobs, self.server.lock = {}, threading.Lock()
+        thread = threading.Thread(target=self.server.serve_forever, args=(.025,))
+        thread.start()
+        self.addCleanup(thread.join)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def req(self, method, path, obj=None):
+        conn = http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=5)
+        with contextlib.closing(conn):
+            conn.request(method, path, json.dumps(obj) if obj else None, {'Authorization':'Bearer demo'})
+            reply = conn.getresponse()
+            data = reply.read()
+            return reply.status, json.loads(data) if data else None
+
+    def post(self, obj):
+        return self.req('POST','/v1/looks',obj)
+
+    def age(self, obj, seconds):
+        _, *rest = self.server.jobs[obj['id']]
+        self.server.jobs[obj['id']] = (time.monotonic()-seconds,*rest)
+
+    def test_repost_carries_the_same_answer_as_get(self):
+        for note, state, key in (('','done','result'), ('失败','failed','error')):
+            obj = upload(guide='', note=note, frames=[frame(0)])
+            self.assertEqual(self.post(obj),(202,dict(id=obj['id'],state='waiting',ahead=0)))
+            for seconds, expected in ((3,'looking'),(8,state)):
+                self.age(obj,seconds)
+                reply = self.post(obj)
+                self.assertEqual(reply,(202,self.req('GET','/v1/looks/'+obj['id'])[1]))
+                self.assertEqual(reply[1]['state'],expected)
+            self.assertTrue(reply[1][key])
+
+    def test_big_upload_waits_until_the_look_is_over(self):
+        first, small = upload(frames=[frame(0)]), upload(frames=[frame(0)])
+        big = upload(frames=[frame(0,padded_jpeg(60000))])
+        self.post(first)
+        with patch.object(fake,'WAIT',.3,create=True):
+            self.assertEqual(self.post(big)[0],503)
+        self.assertNotIn(big['id'],self.server.jobs)
+        self.assertEqual(self.post(small)[0],202)
+        self.age(small,8)
+        self.age(first,6.5)
+        start = time.monotonic()
+        self.assertEqual(self.post(big)[0],202)
+        self.assertGreater(time.monotonic()-start,.3)
 
 
 if __name__ == '__main__':

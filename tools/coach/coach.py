@@ -2,6 +2,7 @@ import argparse
 import base64
 import fcntl
 import hashlib, hmac
+import ipaddress
 import json
 import os
 import re
@@ -37,7 +38,7 @@ def upload(raw, mode, directory):
     data.setdefault('note', '')
     for k, limit in [('move', 200), ('guide', 4000), ('note', 200)]:
         s = data.get(k)
-        require(isinstance(s, str) and len(s) <= limit and (k == 'note' or s.strip()))
+        require(isinstance(s, str) and len(s) <= limit and (k != 'move' or s.strip()))
         require(not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]', s))
     grid = data.get('grid', 'single')
     require('grid' not in data or isinstance(grid, str) and re.fullmatch(r'[1-4]x[1-6]', grid))
@@ -95,12 +96,17 @@ def receive_frames(conn, size, end, mode, directory):
         raise RequestError(fields['error'])
     return fields
 
+def origin(address):
+    """同一户的 IPv6 有一整段 /64 可以换着用，只算一家。::ffff: 开头的其实是 IPv4。"""
+    ip = ipaddress.ip_address(address.partition('%')[0])
+    return ip if ip.version == 4 else ip.ipv4_mapped or int(ip) >> 64
+
 class Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
 
     def __init__(self, cfg, secrets, jobs):
         self.cfg, self.jobs = cfg, jobs
-        self.slots = threading.BoundedSemaphore(cfg['max_connections'])
+        self.lock, self.busy = threading.Lock(), []  # 每条占着的连接记一次来源
         self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
         self.tls.load_cert_chain(secrets/'cert.pem', secrets/'key.pem')
@@ -113,13 +119,24 @@ class Server(socketserver.ThreadingTCPServer):
         super().__init__((cfg['listen'], cfg['port']), None)
 
     def process_request(self, sock, addr):
-        if not self.slots.acquire(False):
+        source = origin(addr[0])
+        with self.lock:
+            # 陌生人连上什么都不发，也只占得掉他自己那几条，机主照样进得来。
+            full = (len(self.busy) >= self.cfg['max_connections'] or
+                    self.busy.count(source) >= self.cfg['max_connections_per_ip'])
+            if not full:
+                self.busy.append(source)
+        if full:
             return self.shutdown_request(sock)
         try:
             super().process_request(sock, addr)
         except BaseException:
-            self.slots.release()
+            self.leave(addr)  # 线程没起来，finish_request 不会跑
             raise
+
+    def leave(self, addr):
+        with self.lock:
+            self.busy.remove(origin(addr[0]))
 
     def finish_request(self, sock, addr):
         try:
@@ -146,7 +163,7 @@ class Server(socketserver.ThreadingTCPServer):
         except (OSError, EOFError):
             pass
         finally:
-            self.slots.release()
+            self.leave(addr)
 
     def route(self, conn):
         end = time.monotonic()+self.cfg['header_seconds']
@@ -223,7 +240,7 @@ if __name__ == '__main__':
     cfg = load_config(args.config or args.secrets/'config.json')
     limits = [v for k,v in cfg.items() if k.endswith('_seconds') or k == 'min_available_mib']
     if not (all(type(v) in (int,float) and 0 < v < float('inf') for v in limits) and cfg['result_ttl_seconds'] <= 86400
-            and type(cfg['max_connections']) is int and 1 <= cfg['max_connections'] <= 32):
+            and all(type(cfg[k]) is int and 1 <= cfg[k] <= 32 for k in ('max_connections', 'max_connections_per_ip'))):
         p.error('请检查保留时间和连接数')
     os.umask(0o077)
     args.state.mkdir(parents=True, exist_ok=True)

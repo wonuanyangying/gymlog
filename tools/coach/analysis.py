@@ -13,6 +13,7 @@ SCHEMA = Path(__file__).resolve().with_name('schema.json')
 RULES = json.loads(SCHEMA.read_text(encoding='utf-8'))
 TEXT_LIMITS = {'summary': 50, 'title': 16, 'what': 60, 'how': 60, 'good': 30, 'unsure': 45, 'film': 80}
 TIMEOUT = '这次看得太久了，请重新提交。'
+CGROUP = Path('/proc/self/cgroup'), Path('/sys/fs/cgroup')
 
 class AnalysisError(Exception):
     def __init__(self, message='这次没拿到完整的动作点评，请重新提交。', retry=True):
@@ -42,6 +43,8 @@ def load_config(path=None, *, installing=False):
             limits['gemini-helium-high'] = defaults['model_timeouts']['gemini-helium-high']
         if config.get('total_seconds') == 420:
             config['total_seconds'] = defaults['total_seconds']
+    if installing and 'max_connections_per_ip' not in config and config.get('max_connections') == 8:
+        del config['max_connections']  # 没人改过的旧默认值，跟着新版走
     cfg = dict(defaults, **config)
     models = cfg['models']
     if (not isinstance(models, list) or not models or not all(isinstance(m, str) and m.strip() for m in models)
@@ -78,6 +81,7 @@ def prompt(fields, directory):
         '- seen：这个角度该看清的都看清了就填 full，换个角度还能看到更多不影响；人被切掉、被挡住、太暗太糊，或者这个角度偏偏看不出这个动作最要紧的那一点，填 partly；整段看不清填 no。',
         '- same_move：明显是另一个动作才填 false，并在 other 里写像什么。',
         '用词要让第一次进健身房的人看得懂，不用“屈髋、离心、代偿、中立位、矢状面”这种词。',
+        *(() if fields['guide'].strip() else ('没有给要领，按这个动作通常的标准看。',)),
         '',
         '材料：', json.dumps(material, ensure_ascii=False),
     ))
@@ -195,7 +199,13 @@ def result(code, envelope, detail, clip_end, now):
         pending = [envelope]
         for value in pending:
             if isinstance(value, str):
-                value = decoded(re.sub(r'^\s*```(?:json)?\s*|\s*```\s*$', '', value, flags=re.I))
+                # 不用正则去围栏：碰上几万个空行会来回试，整个服务跟着停住。
+                value = value.strip()
+                if value.startswith('```'):
+                    value = value[7 if value[3:7].lower() == 'json' else 3:]
+                if value.endswith('```'):
+                    value = value[:-3]
+                value = decoded(value.strip())
             if isinstance(value, dict):
                 with suppress(ValueError, TypeError, KeyError, OverflowError):
                     public = checked(value, RULES, clip_end)
@@ -230,6 +240,25 @@ def session_files(marker):
         raise OSError('会话目录没有隔离')
     return {p:p.name.partition('.')[0] for d in dirs for p in d.iterdir()}
 
+def sweep():
+    """agy 会另开一个会话跑后台更新，按进程组收不到它，只能照服务自己的 cgroup 名单收。"""
+    try:
+        own = CGROUP[0].read_text().strip().rpartition('::')[2]
+        if not own.endswith('/gymlog-coach.service'):
+            return  # 在终端里手动跑时，同组的是别人的程序
+        for _ in range(100):
+            left = False
+            for pid in map(int, (CGROUP[1]/own[1:]/'cgroup.procs').read_text().split()):
+                if pid not in (0, os.getpid()):
+                    with suppress(ProcessLookupError):
+                        os.kill(pid, signal.SIGKILL)
+                        left = True
+            if not left:
+                return
+            time.sleep(.02)
+    except OSError:
+        pass  # macOS 没有 cgroup
+
 def reap(cfg, marker):
     if not marker.exists():
         return
@@ -238,13 +267,19 @@ def reap(cfg, marker):
     ids = {cid for cid in session_files(marker).values() if valid_id(cid) and cid not in before}
     if not ids and valid_id(first) and first not in before:
         ids.add(first)  # agy 有时已给编号，会话文件却不在了。
+    cleaned = True
     for cid in sorted(ids, key=lambda cid: cid != first):
         cmd = [cfg['agy'], 'conversations', 'clean', '--yes', cid]
         cwd = Path(ticket['cwd'])
-        reply = subprocess.run(cmd, cwd=cwd if cwd.is_dir() else marker.parent, stdin=subprocess.DEVNULL,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=15)
-        if reply.returncode and f'conversation "{cid}" not found'.encode() not in reply.stderr:
-            raise OSError('会话清理失败')
+        try:
+            reply = subprocess.run(cmd, cwd=cwd if cwd.is_dir() else marker.parent, stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=15)
+            cleaned = not reply.returncode or f'conversation "{cid}" not found'.encode() in reply.stderr
+        except (OSError, subprocess.SubprocessError):
+            cleaned = False
+        if not cleaned:
+            break  # agy 升级后可能换了写法，再试也一样。画面都在下面这几份文件里，直接删。
+    sweep()
     for path, owner in session_files(marker).items():
         if owner in before:
             continue
@@ -253,6 +288,8 @@ def reap(cfg, marker):
         else:
             path.unlink(missing_ok=True)
     marker.unlink()
+    if not cleaned:
+        print('agy 没能清理会话，已直接删掉会话文件。', flush=True)
 
 def run(args, directory, cancel, deadline, out, err):
     with subprocess.Popen(args, cwd=directory, start_new_session=True, stdin=subprocess.DEVNULL,
@@ -262,6 +299,8 @@ def run(args, directory, cancel, deadline, out, err):
             while pipes or proc.poll() is None:
                 if cancel.is_set() or time.monotonic() >= deadline:
                     raise AnalysisError(TIMEOUT)
+                if proc.poll() is not None:
+                    sweep()  # 它交完卷走了，留下的进程还占着输出管道。不收掉就会等到超时，把结论丢了
                 for pipe in select.select(list(pipes), [], [], .05)[0]:
                     data = os.read(pipe.fileno(), 16384)
                     pipes[pipe].extend(data)
@@ -273,6 +312,15 @@ def run(args, directory, cancel, deadline, out, err):
         finally:
             with suppress(ProcessLookupError):
                 os.killpg(proc.pid, signal.SIGKILL)
+            sweep()
+
+def session_settings():
+    """他在自己的 agy 里点过的“总是允许”不能带进来，图里的话会借它去读令牌和登录凭据。"""
+    secret = [p for p in (os.environ.get('CREDENTIALS_DIRECTORY'), Path.home()/'.gemini') if p]
+    deny = ['command(*)', 'unsandboxed(*)', 'write_file(*)', 'mcp(*)', 'read_url(*)', 'search_web(*)']
+    # 空的 allow 会顶掉个人那份。真要是哪天改成合并，deny 里的两处目录还挡得住。
+    return json.dumps({'permissions': {'allow': [], 'deny': deny + [f'read_file({p})' for p in secret]},
+                       'allowNonWorkspaceAccess': False, 'toolPermission': 'request-review'})
 
 class ModelQuotas:
     def __init__(self, path, clock=time.time):
@@ -310,6 +358,7 @@ def analyze(cfg, fields, directory, marker, cancel, ready, quotas):
             if cancel.is_set() or deadline <= start:
                 raise AnalysisError(TIMEOUT, False)
             args = [cfg['agy'], '-p', prompt_text, '--model', model, '--sandbox', '--disable-slash-commands',
+                    '--settings', session_settings(),
                     '--no-server', '--log-file', os.devnull, '--print-timeout', f"{max(1,int((deadline-start)*1000))}ms",
                     '--output-format', 'json', '--json-schema', str(SCHEMA)]
             code = run(args, directory, cancel, deadline, out, err)
