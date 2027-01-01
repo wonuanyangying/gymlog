@@ -204,7 +204,7 @@ private suspend fun prepareMove(files: LookFiles, look: Look, grids: Boolean): P
     return PreparedLook(crop, lookRequest(look, guide, frames, grid?.label, video))
 }
 
-/** 三十秒两三 MB，慢一点的网也传得动，AI 看着也够清楚。 */
+/** 他手机上三十秒大约 1 MB，慢一点的网也传得动，AI 看着也够清楚。模拟器的编码器要大三四倍。 */
 private const val CLIP_BITS = 600_000
 
 /** 给 AI 看的整段视频。手机压不出来就是 null，那就只发截图，AI 也能看，只是没那么准。 */
