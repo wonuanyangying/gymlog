@@ -25,20 +25,92 @@ class LookTest {
     private fun reply(state: String, fields: String = "") = json("""{"id":"${look.id}","state":"$state"$fields}""")
     private fun openUsers() = Users(temp.root) { dir, folder -> Store(dir, folder = folder) { Plan() } }
 
-    @Test fun `每四分之一秒一张_整十二秒不取终点_长视频从中间开始`() {
-        assertEquals(0L, middleOfClip(982))
-        assertEquals(4240L, middleOfClip(20_480))
+    @Test fun `每四分之一秒一张_选多长截多长_最多三十秒`() {
         assertEquals(listOf(0L, 250L, 500L, 750L), frameTimes(1000))
         assertEquals(1000L, frameTimes(1001).last())
         assertEquals(emptyList<Long>(), frameTimes(-1))
-        val times = frameTimes(12_000)
-        assertEquals(48, times.size)
-        assertEquals(11_750L, times.last())
-        assertEquals(times, frameTimes(20_480))
+        assertEquals(72, frameTimes(17_900).size)
+        val times = frameTimes(30_000)
+        assertEquals(MAX_FRAMES, times.size)
+        assertEquals(29_750L, times.last())
+        assertEquals(times, frameTimes(61_000))
+    }
+
+    @Test fun `三十秒以内整段都选上_更长的先选正中间`() {
+        for (duration in listOf(1000L, 12_340L, 30_000L)) assertEquals(Span(0, duration), defaultSpan(duration))
+        assertEquals(Span(5240, 35_240), defaultSpan(40_480))
+    }
+
+    @Test fun `拖两头改长短_顶到三十秒就带着另一头走_不会短到看不出一下`() {
+        val long = 60_000L
+        val middle = Span(15_000, 45_000)
+        assertEquals(Span(20_000, 45_000), middle.startAt(20_000, long))
+        assertEquals(Span(15_000, 40_000), middle.endAt(40_000, long))
+        assertEquals(Span(5000, 35_000), middle.startAt(5000, long)) // 往外拖，结尾跟着往前
+        assertEquals(Span(25_000, 55_000), middle.endAt(55_000, long))
+        assertEquals(Span(0, 30_000), middle.startAt(-900, long))
+        assertEquals(Span(30_000, 60_000), middle.endAt(99_000, long))
+        assertEquals(Span(43_000, 45_000), middle.startAt(59_000, long)) // 两头不能碰到一起
+        assertEquals(Span(15_000, 17_000), middle.endAt(0, long))
+        assertEquals(Span(0, 30_000), middle.movedTo(-5000, long))
+        assertEquals(Span(30_000, 60_000), middle.movedTo(50_000, long))
+        assertEquals(Span(55_000, 60_000), Span(3000, 8000).movedTo(59_000, long))
+        // 视频本身就不到两秒，只能整段发
+        assertEquals(Span(0, 1200), Span(0, 1200).startAt(900, 1200))
+        assertEquals(Span(0, 1200), Span(0, 1200).endAt(100, 1200))
+    }
+
+    @Test fun `怎么拖都在视频里_不超过三十秒`() {
+        val dice = java.util.Random(7)
+        for (duration in listOf(1000L, 1999L, 2000L, 9_870L, 30_000L, 30_001L, 600_000L)) {
+            var span = defaultSpan(duration)
+            repeat(400) {
+                val to = (dice.nextDouble() * 1.4 * duration - .2 * duration).toLong()
+                span = when (dice.nextInt(3)) { 0 -> span.startAt(to, duration); 1 -> span.endAt(to, duration); else -> span.movedTo(to, duration) }
+                assertTrue("$span / $duration", span.start >= 0 && span.end <= duration && span.length in minOf(2000, duration)..MAX_LOOK_MS)
+            }
+        }
+    }
+
+    @Test fun `带整段视频时说明是看视频_没压成就和以前一样只发截图`() {
+        val frames = listOf(LookFrame(.0, "a"), LookFrame(7.5, "b"))
+        val body = lookRequest(look.copy(frameCount = 120), "准备好", frames, "4x6", "整段")
+        assertEquals(setOf("id", "kind", "video", "move", "guide", "note", "grid", "duration", "frames"), body.keys)
+        assertEquals("video", body["kind"]!!.jsonPrimitive.content)
+        assertEquals("整段", body["video"]!!.jsonPrimitive.content)
+        assertEquals(30.0, body["duration"]!!.jsonPrimitive.double, 0.0)
+        val old = lookRequest(look, "准备好", frames, "4x6")
+        assertFalse("kind" in old || "video" in old)
+    }
+
+    @Test fun `宫格最多四十八格_再长就从头到尾均匀地挑`() {
+        assertEquals((0 until 48).toList(), cellFrames(48))
+        assertEquals(listOf(0, 1, 2), cellFrames(3))
+        for (count in 49..MAX_FRAMES) {
+            val cells = cellFrames(count)
+            assertEquals(48, cells.size)
+            assertEquals(0, cells.first())
+            assertTrue(cells.zipWithNext().all { (a, b) -> b - a in 1..3 } && count - cells.last() in 1..3)
+        }
+    }
+
+    @Test fun `压视频用的框是16的倍数_在画面里_盖住人动的地方`() {
+        for ((w, h) in listOf(720 to 1280, 1280 to 720, 1280 to 1280, 405 to 720, 1279 to 963)) for (left in 0..w - 40 step 97) for (top in 0..h - 40 step 89) {
+            for ((bw, bh) in listOf(40 to 40, 333 to 517, w to h)) {
+                val box = FrameBox(left, top, minOf(w, left + bw), minOf(h, top + bh))
+                val fit = box.forEncoder(w, h)
+                assertTrue("$box → $fit", fit.width % 16 == 0 && fit.height % 16 == 0 && fit.left >= 0 && fit.top >= 0 && fit.right <= w && fit.bottom <= h)
+                assertTrue("$box → $fit", fit.width >= 320 && fit.height >= 320)
+                // 画面本身不是 16 的倍数时，最多切掉边上的 15 点
+                assertTrue("$box → $fit", fit.left <= box.left + 15 && fit.right >= box.right - 15 && fit.top <= box.top + 15 && fit.bottom >= box.bottom - 15)
+            }
+        }
+        assertEquals(FrameBox(0, 0, 720, 1280), FrameBox(0, 0, 720, 1280).forEncoder(720, 1280))
     }
 
     @Test fun `发送只带动作说明备注和画面_时间从片段的零开始`() {
         val selected = look.copy(startMs = 4240)
+        assertEquals((0 until 48).toList(), cellFrames(selected.frameCount))
         val grid = lookGrid(16, 9, selected.frameCount)
         val frames = grid.frameGroups(selected.frameCount).map { LookFrame(frameSeconds(it.first), "frame-${it.first}") }
         val body = lookRequest(selected, "准备好", frames, grid.label)
@@ -181,6 +253,13 @@ class LookTest {
         assertEquals(3, LookFix(seconds = .99).frame(4))
         assertNull(LookFix(seconds = 1.0).frame(4))
         assertNull(LookFix(seconds = .25).frame(0))
+    }
+
+    @Test fun `三十秒里后半段的意见也留着_配得上那一刻的画面`() {
+        val fixes = (1..4).joinToString(",") { "{\"title\":\"第$it\",\"when\":${it * 9.875}}" }
+        val report = readLookResult(json("{\"seen\":\"full\",\"same_move\":true,\"fix\":[$fixes]}"), MAX_FRAMES)
+        assertEquals(listOf(9.875, 19.75, 29.625, null), report.fix.map { it.seconds }) // 第四条超出了这一段
+        assertEquals(listOf(40, 79, 119, null), report.fix.map { it.frame(MAX_FRAMES) })
     }
 
     @Test fun `看不清或动作不对时不用夹带的判断_没问题时允许空建议`() {

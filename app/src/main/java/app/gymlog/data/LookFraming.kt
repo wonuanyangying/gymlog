@@ -9,7 +9,9 @@ const val MOTION_WIDTH = 90
 const val SHEET_WIDTH = 1440
 const val MAX_SHEET_HEIGHT = 1960
 const val MAX_SHEETS = 6
+const val MAX_CELLS = 48
 const val MAX_LOOK_JPEG_BYTES = 900 * 1024
+const val MAX_LOOK_VIDEO_BYTES = 5 * 1024 * 1024
 const val MAX_LOOK_BODY_BYTES = 8 * 1024 * 1024
 
 /** 存占整帧的比例，拼图和结论页就能取到同一块。右边和下边不包含在框内。 */
@@ -28,6 +30,18 @@ fun LookCrop?.inFrame(width: Int, height: Int): FrameBox {
     val x = floor(left * width).toInt().coerceIn(0, width - 1)
     val y = floor(top * height).toInt().coerceIn(0, height - 1)
     return FrameBox(x, y, ceil(right * width).toInt().coerceIn(x + 1, width), ceil(bottom * height).toInt().coerceIn(y + 1, height))
+}
+
+/** 编码器要宽高都是 16 的倍数，太小的也不收。不够就往四周多留一点，碰到边就往里让，画面不拉伸。 */
+fun FrameBox.forEncoder(frameWidth: Int, frameHeight: Int): FrameBox {
+    fun fit(from: Int, size: Int, limit: Int): IntRange {
+        val whole = ((maxOf(size, 320) + 15) / 16 * 16).coerceAtMost(limit / 16 * 16)
+        val start = (from - (whole - size) / 2).coerceIn(0, limit - whole)
+        return start until start + whole
+    }
+    val x = fit(left, width, frameWidth)
+    val y = fit(top, height, frameHeight)
+    return FrameBox(x.first, y.first, x.last + 1, y.last + 1)
 }
 
 /** 每次只拿一张灰度小图。整段都看过才定范围，人移动到两头的位置都要留。 */
@@ -86,6 +100,9 @@ data class LookGrid(val columns: Int, val rows: Int, val cellHeight: Int) {
     val label get() = "${columns}x$rows"
 }
 
+/** 宫格里放哪几帧：最多四十八格，再长就从头到尾均匀地挑。 */
+fun cellFrames(count: Int): List<Int> = minOf(count, MAX_CELLS).let { cells -> List(cells) { it * count / cells } }
+
 /** 每张大图装哪几帧。最后一张只放剩下的，单张模式每次放一帧。 */
 fun LookGrid?.frameGroups(count: Int): List<IntRange> {
     val step = this?.capacity ?: 1
@@ -94,7 +111,7 @@ fun LookGrid?.frameGroups(count: Int): List<IntRange> {
 
 /** 先试大格子。特别细长的画面即使排四列也放不下时，左右留边，保住原比例和全部帧。 */
 fun lookGrid(width: Int, height: Int, count: Int): LookGrid {
-    require(width > 0 && height > 0 && count in 0..MAX_FRAMES)
+    require(width > 0 && height > 0 && count in 0..MAX_CELLS)
     for (columns in 2..4) {
         val scaledHeight = (SHEET_WIDTH / columns).toLong() * height
         val rows = (MAX_SHEET_HEIGHT.toLong() * width / scaledHeight).coerceAtMost(6).toInt()

@@ -5,9 +5,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.*
 import kotlin.math.roundToInt
 
-const val LOOK_WINDOW_MS = 12_000L
+/** 一次最多发这么长。 */
+const val MAX_LOOK_MS = 30_000L
 const val FRAME_STEP_MS = 250L
-const val MAX_FRAMES = 48
+const val MAX_FRAMES = (MAX_LOOK_MS / FRAME_STEP_MS).toInt()
 const val LOOK_DAY_MS = 24 * 60 * 60 * 1000L
 const val USE_GRIDS = true
 const val MAX_LOOK_NOTE = 200
@@ -19,8 +20,19 @@ private fun String.firstChars(limit: Int): String =
 
 fun String.lookNote() = firstChars(MAX_LOOK_NOTE)
 
-fun middleOfClip(duration: Long) = (duration - LOOK_WINDOW_MS).coerceAtLeast(0) / 2
-fun frameTimes(duration: Long): List<Long> = (0L until duration.coerceIn(0, LOOK_WINDOW_MS) step FRAME_STEP_MS).toList()
+/** 视频里选中的一段，从第几毫秒到第几毫秒。拖到头时带着另一头一起走，总长不超过三十秒，也不短到看不出一下。 */
+data class Span(val start: Long, val end: Long) {
+    val length get() = end - start
+    private fun least(duration: Long) = minOf(2000, duration)
+
+    fun startAt(ms: Long, duration: Long): Span = ms.coerceIn(0, end - least(duration)).let { Span(it, minOf(end, it + MAX_LOOK_MS)) }
+    fun endAt(ms: Long, duration: Long): Span = ms.coerceIn(start + least(duration), duration).let { Span(maxOf(start, it - MAX_LOOK_MS), it) }
+    fun movedTo(ms: Long, duration: Long): Span = ms.coerceIn(0, duration - length).let { Span(it, it + length) }
+}
+
+/** 三十秒以内的整段都选上，更长的先选正中间三十秒。 */
+fun defaultSpan(duration: Long): Span = ((duration - MAX_LOOK_MS).coerceAtLeast(0) / 2).let { Span(it, minOf(duration, it + MAX_LOOK_MS)) }
+fun frameTimes(length: Long): List<Long> = (0L until length.coerceIn(0, MAX_LOOK_MS) step FRAME_STEP_MS).toList()
 fun frameSeconds(index: Int) = index * FRAME_STEP_MS / 1000.0
 
 @Serializable
@@ -167,8 +179,10 @@ fun adviceRequest(look: Look, material: String): JsonObject = buildJsonObject {
     put("material", material)
 }
 
-fun lookRequest(look: Look, guide: String, frames: List<LookFrame>, grid: String?): JsonObject = buildJsonObject {
+/** [video] 是压小的整段视频。截图也带着，给打不开视频的 AI 看；手机没压成视频的，就只发截图。 */
+fun lookRequest(look: Look, guide: String, frames: List<LookFrame>, grid: String?, video: String? = null): JsonObject = buildJsonObject {
     put("id", look.id)
+    if (video != null) { put("kind", "video"); put("video", video) }
     put("move", look.move)
     put("note", look.note.lookNote())
     put("guide", guide.firstChars(MAX_LOOK_GUIDE))

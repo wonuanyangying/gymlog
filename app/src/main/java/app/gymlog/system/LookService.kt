@@ -20,8 +20,8 @@ import app.gymlog.data.LookKind
 private const val CHANNEL = "look"
 private const val NOTE = 4
 private const val DONE_NOTE = 5
-/** 服务端一段最多看八分多钟，加上发送和排队，再久就不等了，回来接着看。 */
-private const val LONGEST_MS = 15 * 60_000L
+/** 服务端一段最多看九分钟，网慢时光发送就要几分钟，再久就不等了，回来接着看。 */
+private const val LONGEST_MS = 20 * 60_000L
 
 /** 离开 app 时还有没发完、没看完的，挂着它系统才让联网，手机也不睡死。活还是 LookWork 在做，这里只占个位置。 */
 class LookService : Service() {

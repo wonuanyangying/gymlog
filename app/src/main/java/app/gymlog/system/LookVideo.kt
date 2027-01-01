@@ -13,6 +13,7 @@ import java.util.Base64
 import java.util.Locale
 import kotlinx.serialization.json.JsonObject
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -26,7 +27,7 @@ private suspend fun <T> withVideo(context: Context, uri: Uri, read: suspend (Med
     try {
         video.setDataSource(context, uri)
         return read(video)
-    } catch (e: kotlinx.coroutines.CancellationException) {
+    } catch (e: CancellationException) {
         throw e
     } catch (e: VideoProblem) {
         throw e
@@ -40,14 +41,18 @@ private suspend fun <T> withVideo(context: Context, uri: Uri, read: suspend (Med
 suspend fun previewClip(context: Context, uri: Uri): ClipPreview = withVideo(context, uri) { video ->
     val duration = video.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: throw VideoProblem(UNREADABLE)
     if (duration < 1000) throw VideoProblem("这段不到 1 秒，看不清动作。重新拍两三下再来。")
-    val size = if (duration > LOOK_WINDOW_MS) 9 else 1
     val rotation = CameraRotation(video)
-    val strip = (0 until size).map { i ->
+    ClipPreview(duration, List(STRIP_PICTURES) { i ->
         currentCoroutineContext().ensureActive()
-        video.picture((duration / (size * 2)) * (2 * i + 1), if (size == 1) 360 else 144, rotation)
-    }
-    ClipPreview(duration, strip)
+        video.picture(duration * (2 * i + 1) / (STRIP_PICTURES * 2), 144, rotation)
+    })
 }
+
+private const val STRIP_PICTURES = 9
+
+/** 第 [ms] 毫秒的那一张，给他看选中的那段从哪开始、到哪结束。 */
+suspend fun pictureAt(context: Context, uri: Uri, ms: Long): Bitmap? =
+    try { withVideo(context, uri) { it.picture(ms, 480, CameraRotation(it)) } } catch (_: IOException) { null }
 
 /** 安卓会按视频的旋转标记输出正向画面。取正方形的最大边界，竖拍就不会被挤扁。 */
 private fun MediaMetadataRetriever.picture(ms: Long, side: Int, rotation: CameraRotation): Bitmap {
@@ -85,6 +90,9 @@ private fun Bitmap.hasLight(): Boolean {
     return lit >= 5
 }
 
+/** 裁到人动的那一块以后还要够清楚，所以比一开始的 720 截得大。 */
+private const val FRAME_SIDE = 1280
+
 suspend fun captureClip(context: Context, files: LookFiles, look: Look, progress: suspend (Int) -> Unit) {
     if (files.ready(look.id).exists()) return
     val uri = files.source(look.id).takeIf { it.isFile }?.readText() ?: throw VideoProblem(UNREADABLE)
@@ -93,7 +101,7 @@ suspend fun captureClip(context: Context, files: LookFiles, look: Look, progress
         var lit = false
         for (i in 0 until look.frameCount) {
             currentCoroutineContext().ensureActive()
-            val frame = video.picture(look.startMs + i * FRAME_STEP_MS, 720, rotation)
+            val frame = video.picture(look.startMs + i * FRAME_STEP_MS, FRAME_SIDE, rotation)
             try {
                 lit = lit || frame.hasLight()
                 files.frame(look.id, i).outputStream().use {
@@ -176,29 +184,54 @@ private suspend fun prepareMove(files: LookFiles, look: Look, grids: Boolean): P
         files.frame(look.id, i).gray(grayHeight)
     })
     val area = crop.inFrame(w, h)
-    val grid = if (grids) lookGrid(area.width, area.height, look.frameCount) else null
-    val groups = grid.frameGroups(look.frameCount)
+    val video = smallVideo(files, look, crop)
+    val cells = cellFrames(look.frameCount)
+    val grid = if (grids) lookGrid(area.width, area.height, cells.size) else null
+    val groups = grid.frameGroups(cells.size).map(cells::slice)
     val guide = files.guide(look.id).readText()
-    // 先给文字和每张图的时间留位置。三个 JPEG 字节写进 JSON 占四个字节，单张模式也要算。
-    val header = lookRequest(look, guide, groups.map { LookFrame(frameSeconds(it.first), "") }, grid?.label)
+    // 先给视频、文字和每张图的时间留位置。三个 JPEG 字节写进 JSON 占四个字节，单张模式也要算。
+    val header = lookRequest(look, guide, groups.map { LookFrame(frameSeconds(it.first()), "") }, grid?.label, video)
     val room = MAX_LOOK_BODY_BYTES - header.toString().toByteArray(Charsets.UTF_8).size
     val limit = minOf(MAX_LOOK_JPEG_BYTES, room / groups.size / 4 * 3)
     if (limit <= 0) throw VideoProblem("这次的说明太长，装不下画面，请缩短说明再试。")
     val frames = groups.map { indices ->
         job.ensureActive()
-        val first = indices.first
+        val first = indices.first()
         val bytes = if (grid == null) files.frame(look.id, first).singlePicture(crop, limit)
             else sheet(files, look, crop, grid, indices, limit)
         LookFrame(frameSeconds(first), Base64.getEncoder().encodeToString(bytes))
     }
-    return PreparedLook(crop, lookRequest(look, guide, frames, grid?.label))
+    return PreparedLook(crop, lookRequest(look, guide, frames, grid?.label, video))
+}
+
+/** 三十秒两三 MB，慢一点的网也传得动，AI 看着也够清楚。 */
+private const val CLIP_BITS = 600_000
+
+/** 给 AI 看的整段视频。手机压不出来就是 null，那就只发截图，AI 也能看，只是没那么准。 */
+private suspend fun smallVideo(files: LookFiles, look: Look, crop: LookCrop?): String? {
+    val file = File(files.directory(look.id), "clip.mp4")
+    val job = currentCoroutineContext()
+    return try {
+        // 灯光暗、满屏噪点的压不小，宽高各减一半再来一次
+        listOf(1, 2).firstNotNullOfOrNull { shrink ->
+            val box = files.frame(look.id, 0).picture(shrink).run { crop.inFrame(width, height).forEncoder(width, height).also { recycle() } }
+            encodeClip(file, look.frameCount, box, CLIP_BITS / shrink, job::ensureActive) { files.frame(look.id, it).picture(shrink) }
+            file.takeIf { it.length() in 1..MAX_LOOK_VIDEO_BYTES }?.let { Base64.getEncoder().encodeToString(it.readBytes()) }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: IOException) {
+        null
+    } catch (_: RuntimeException) {
+        null
+    } finally { file.delete() }
 }
 
 internal fun File.readLookBitmap(options: BitmapFactory.Options? = null): Bitmap? = try {
     inputStream().buffered().use { BitmapFactory.decodeStream(it, null, options) }
 } catch (_: IOException) { null }
 
-private fun File.picture() = readLookBitmap() ?: throw VideoProblem("这次的画面读不了，请重新选视频。")
+private fun File.picture(shrink: Int = 1) = readLookBitmap(BitmapFactory.Options().apply { inSampleSize = shrink }) ?: throw VideoProblem("这次的画面读不了，请重新选视频。")
 
 private fun File.gray(height: Int): ByteArray {
     val frame = picture()
@@ -237,7 +270,7 @@ private fun File.singlePicture(crop: LookCrop?, limit: Int): ByteArray {
     } finally { frame.recycle() }
 }
 
-private suspend fun sheet(files: LookFiles, look: Look, crop: LookCrop?, grid: LookGrid, indices: IntRange, limit: Int): ByteArray {
+private suspend fun sheet(files: LookFiles, look: Look, crop: LookCrop?, grid: LookGrid, indices: List<Int>, limit: Int): ByteArray {
     val width = grid.cellWidth
     val height = grid.cellHeight
     val sheet = Bitmap.createBitmap(SHEET_WIDTH, height * grid.rows, Bitmap.Config.ARGB_8888)
@@ -248,10 +281,10 @@ private suspend fun sheet(files: LookFiles, look: Look, crop: LookCrop?, grid: L
             typeface = Typeface.DEFAULT_BOLD
             textSize = minOf(24f, height * .65f)
         }
-        for (i in indices) {
+        indices.forEachIndexed { cell, i ->
             currentCoroutineContext().ensureActive()
-            val x = (i - indices.first) % grid.columns * width
-            val y = (i - indices.first) / grid.columns * height
+            val x = cell % grid.columns * width
+            val y = cell / grid.columns * height
             val frame = files.frame(look.id, i).picture()
             try {
                 val area = crop.inFrame(frame.width, frame.height)

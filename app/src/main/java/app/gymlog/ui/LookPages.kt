@@ -6,11 +6,14 @@ import android.net.Uri
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.*
@@ -19,9 +22,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -41,6 +48,7 @@ import java.io.IOException
 import java.time.LocalDate
 import kotlin.math.roundToLong
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Icon
@@ -100,8 +108,8 @@ private class LookWords(val preparing: String, val queued: String, val looking: 
 
 private val LookKind.words get() = when (this) {
     LookKind.MOVE -> LookWords(
-        "正在整理画面", "前一段还在看，看完就发这段。可以先回去练。", "AI 正在看", "一般要一到三分钟。可以先回去练，看完会告诉你。", "段",
-        "不看了", "不看这段了？", "这次的记录和截下来的画面会一起删除。",
+        "正在把视频压小", "前一段还没好，好了就发这段。可以先回去练。", "AI 正在看", "一般要一到三分钟。可以先回去练，看完会告诉你。", "段",
+        "不看了", "不看这段了？", "这次的记录和画面会一起删除，相册里的视频还在。",
     )
     LookKind.BODY -> LookWords(
         "正在整理照片", "前一份还没好，好了就发这张。可以先去忙别的。", "AI 正在读数", "一般不到一分钟。可以先去忙别的，读好会告诉你。", "份",
@@ -145,21 +153,19 @@ internal fun FreshLooks(data: AppData, looks: List<ExerciseLook>, nav: Nav) = lo
 
 /** [sent] 是发到哪一步了，见 [LookWork.progress]。 */
 @Composable
-private fun BusyLook(look: ExerciseLook, sent: Int?, onStop: () -> Unit) {
+private fun BusyLook(look: ExerciseLook, sent: LookStep?, onStop: () -> Unit) {
     val words = look.kind.words
     if (look.state == LookState.SENDING) {
-        // 只有视频要截画面，照片和材料早就存好了
-        val n = sent?.takeIf { it < 0 || look.kind == LookKind.MOVE } ?: LookWork.PREPARING
-        if (n == LookWork.QUEUED) Section("排队中") {
+        val step = sent ?: LookStep(LookStep.What.PREPARING)
+        if (step.what == LookStep.What.QUEUED) Section("排队中") {
             Text(words.queued, style = Type.body)
             Link(words.quit, onClick = onStop)
-        } else Section(when (n) {
-            LookWork.PREPARING -> words.preparing
-            LookWork.POSTING -> "正在发送"
-            else -> "正在截画面 $n/${look.frameCount}"
-        }) {
-            val progress = if (n >= 0) (n.toFloat() / look.frameCount.coerceAtLeast(1)).coerceIn(0f, 1f) else null
-            LinearProgressIndicator(if (progress == null) Modifier.progressSemantics() else Modifier.progressSemantics(progress), progress)
+        } else Section(when (step.what) {
+            LookStep.What.CAPTURING -> "正在截画面"
+            LookStep.What.SENDING -> "正在发送"
+            else -> words.preparing
+        } + step.part?.let { " ${(it * 100).toInt()}%" }.orEmpty()) {
+            LinearProgressIndicator(if (step.part == null) Modifier.progressSemantics() else Modifier.progressSemantics(step.part), step.part)
             Link(words.quit, onClick = onStop)
         }
     } else Section(words.looking) {
@@ -188,14 +194,7 @@ fun LooksPage(store: Store, today: LocalDate, exerciseId: String, nav: Nav) {
     SubPage("让 AI 看看我的动作", nav::back) {
         Column(Modifier.verticalScroll(scroll).padding(horizontal = Margin).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (active.isEmpty()) {
-                Section("怎么拍${exercise.name}") {
-                    Text("手机放稳，从侧面或斜前方拍，全身和器械都入镜。", style = Type.body)
-                    Text("拍两三下就够了。", style = Type.body)
-                    Text("找个光线亮一点的地方。", style = Type.body)
-                }
-                VideoForm(exercise, today, work)
-            }
+            if (active.isEmpty()) VideoForm(exercise, today, work)
             PendingLooks(store, work, records, today) { deleting = it }
             val past = records.filter { it.state == LookState.DONE }
             if (past.isNotEmpty()) LongSection("以前看过的", past.size, 8, "次") { shown ->
@@ -228,6 +227,7 @@ private fun VideoForm(exercise: Exercise, today: LocalDate, work: LookWork) {
     val context = LocalContext.current
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var start by rememberSaveable { mutableLongStateOf(-1L) }
+    var end by rememberSaveable { mutableLongStateOf(-1L) }
     var note by rememberSaveable { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var preview by remember(selected) { mutableStateOf<ClipPreview?>(null) }
@@ -246,11 +246,17 @@ private fun VideoForm(exercise: Exercise, today: LocalDate, work: LookWork) {
         val uri = selected ?: return@LaunchedEffect
         try {
             val clip = withContext(Dispatchers.IO) { previewClip(context, Uri.parse(uri)) }
-            if (start < 0) start = middleOfClip(clip.duration)
+            if (start < 0) defaultSpan(clip.duration).let { start = it.start; end = it.end }
             preview = clip
         } catch (e: IOException) {
             message = (e as? VideoProblem)?.hint ?: "手机读不了这段视频。确认视频还在，再选一次。"
         }
+    }
+    // 选好了就不用再教怎么拍，让“发给 AI 看”露在屏幕里
+    if (selected == null) Section("怎么拍${exercise.name}") {
+        Text("手机放稳，从侧面或斜前方拍，全身和器械都入镜。", style = Type.body)
+        Text("拍三五下就够，一次最多发 30 秒。", style = Type.body)
+        Text("别离太远，人占画面大半看得更准。找个亮一点的地方。", style = Type.body)
     }
     Block {
         if (selected == null) PrimaryButton("选一段视频", onClick = choose)
@@ -262,18 +268,27 @@ private fun VideoForm(exercise: Exercise, today: LocalDate, work: LookWork) {
         }
         preview?.let { clip ->
             Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (clip.duration > LOOK_WINDOW_MS) ClipStrip(clip, start) { start = it }
-                else {
-                    Image(clip.strip.first().asImageBitmap(), "选中的视频画面", Modifier.fillMaxWidth().height(116.dp).clip(FieldShape))
-                    Hint("整段 ${lookSeconds(clip.duration)} 秒都会看。")
+                val span = Span(start, end)
+                val from = lookSeconds(start)
+                val to = lookSeconds(end)
+                val whole = span.length == clip.duration
+                Column {
+                    Text(if (whole) "整段都发，一共 $to 秒" else "发其中 ${to - from} 秒", style = Type.item)
+                    Hint(if (whole) "拖两头可以去掉不想发的" else "拖两头改长短，拖中间换位置，最长 ${MAX_LOOK_MS / 1000} 秒")
+                }
+                ClipStrip(clip, span) { start = it.start; end = it.end }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val uri = Uri.parse(selected)
+                    EdgePicture(uri, start, "从第 $from 秒")
+                    EdgePicture(uri, end - FRAME_STEP_MS, "到第 $to 秒")
                 }
                 Text("想让 AI 特别看哪里", style = Type.item)
                 TextBox("想让 AI 特别看哪里", note, "可以不填，最多 200 字") { note = it.lookNote() }
-                Hint("只发这几秒里截出来的画面，不发视频。动作名称、要领和备注会一起带上。画面经过你自己的谷歌机器，交给谷歌的 AI 看，看完就删。")
+                Hint("发出去的是选中的这一段，去掉声音、压小，四周没动静的地方尽量裁掉。动作名称、要领和备注会一起带上。经过你自己的谷歌机器，交给谷歌的 AI 看，看完就删。")
                 PrimaryButton("发给 AI 看") {
                     val uri = selected ?: return@PrimaryButton
                     try {
-                        if (work.send(exercise, today, Uri.parse(uri), clip.duration, start, note)) {
+                        if (work.send(exercise, today, Uri.parse(uri), span, note)) {
                             selected = null; preview = null; note = ""
                         }
                     } catch (e: VideoProblem) { message = e.hint }
@@ -283,34 +298,80 @@ private fun VideoForm(exercise: Exercise, today: LocalDate, work: LookWork) {
     }
 }
 
+private val GripWidth = 16.dp
+
+/** 选发视频的哪一段。两个把手在选中那段的外侧，所以胶片两边各让出一个把手的位置。拖着一头顶到三十秒，另一头会跟着走。 */
 @Composable
-private fun ClipStrip(clip: ClipPreview, start: Long, choose: (Long) -> Unit) {
-    val limit = clip.duration - LOOK_WINDOW_MS
-    val position by rememberUpdatedState(start)
+private fun ClipStrip(clip: ClipPreview, span: Span, choose: (Span) -> Unit) {
+    val now by rememberUpdatedState(span)
     val change by rememberUpdatedState(choose)
-    Hint("左右拖动，选要看的 12 秒")
-    BoxWithConstraints(Modifier.fillMaxWidth().height(60.dp).clip(FieldShape)
-        .semantics {
-            contentDescription = "看哪 12 秒"
-            progressBarRangeInfo = ProgressBarRangeInfo(start.toFloat(), 0f..limit.toFloat())
-            setProgress { change(it.toLong().coerceIn(0, limit)); true }
-        }
-        .pointerInput(clip) { detectTapGestures { change((it.x / size.width * clip.duration - LOOK_WINDOW_MS / 2).toLong().coerceIn(0, limit)) } }
-        .pointerInput(clip) {
-            var cursor = 0.0
-            detectHorizontalDragGestures(onDragStart = { cursor = position.toDouble() }) { event, delta ->
-                event.consume()
-                cursor = (cursor + delta.toDouble() / size.width * clip.duration).coerceIn(0.0, limit.toDouble())
-                change(cursor.toLong())
+    val colors = MiuixTheme.colorScheme
+    // 把手离屏幕边很近，手指按偏一点往里拖，就成了系统的“返回”，选好的全没了。这一条的高度里，连着两边的空白都不算返回
+    val edge = with(LocalDensity.current) { (Margin + Inset).toPx() }
+    BoxWithConstraints(Modifier.fillMaxWidth().height(60.dp).systemGestureExclusion { Rect(-edge, 0f, it.size.width + edge, it.size.height.toFloat()) }.pointerInput(clip) {
+        val grip = GripWidth.toPx()
+        val film = size.width - grip * 2
+        fun x(ms: Long) = grip + film * ms / clip.duration
+        fun ms(px: Float) = (px / film * clip.duration).toLong()
+        awaitEachGesture {
+            val down = awaitFirstDown()
+            val old = now
+            val at = down.position.x
+            val reach = grip + 16.dp.toPx() // 把手细，往外多认一点；往里只认一小截，不然短的选段拖不动中间
+            val inside = minOf(12.dp.toPx(), (x(old.end) - x(old.start)) / 4)
+            val drag: (Long) -> Span = when {
+                at > x(old.start) - reach && at < x(old.start) + inside -> { by -> old.startAt(old.start + by, clip.duration) }
+                at > x(old.end) - inside && at < x(old.end) + reach -> { by -> old.endAt(old.end + by, clip.duration) }
+                else -> { by -> old.movedTo(old.start + by, clip.duration) }
             }
-        }) {
-        Row(Modifier.fillMaxSize()) {
+            // 从按下的地方算起，把手才一直在手指底下
+            fun follow(event: PointerInputChange) { event.consume(); change(drag(ms(event.position.x - at))) }
+            val start = awaitHorizontalTouchSlopOrCancellation(down.id) { event, _ -> follow(event) }
+            if (start != null) horizontalDrag(start.id, ::follow)
+            else if (currentEvent.changes.all { it.changedToUp() } && (at < x(old.start) - grip || at > x(old.end) + grip)) {
+                change(old.movedTo(ms(at - grip) - old.length / 2, clip.duration)) // 点没选上的地方，挪过去
+            }
+        }
+    }) {
+        val film = maxWidth - GripWidth * 2
+        val from = film * (span.start.toFloat() / clip.duration)
+        val to = film * (span.end.toFloat() / clip.duration)
+        Row(Modifier.padding(horizontal = GripWidth).fillMaxSize()) {
             clip.strip.forEach { Image(it.asImageBitmap(), null, Modifier.weight(1f).fillMaxHeight(), contentScale = ContentScale.Crop) }
         }
-        Box(Modifier.offset(x = maxWidth * (start.toFloat() / clip.duration)).width(maxWidth * (LOOK_WINDOW_MS.toFloat() / clip.duration))
-            .fillMaxHeight().border(3.dp, MiuixTheme.colorScheme.primary, FieldShape))
+        val shade = Modifier.fillMaxHeight().background(colors.surfaceContainer.copy(alpha = .72f))
+        Box(Modifier.offset(x = GripWidth).width(from).then(shade))
+        Box(Modifier.offset(x = GripWidth + to).width(film - to).then(shade))
+        Box(Modifier.offset(x = GripWidth + from).width(to - from).fillMaxHeight().border(BorderStroke(3.dp, colors.primary)))
+        Grip(Modifier.offset(x = from), "开头", RoundedCornerShape(topStart = 8.dp, bottomStart = 8.dp), span.start, clip.duration) { change(now.startAt(it, clip.duration)) }
+        Grip(Modifier.offset(x = GripWidth + to), "结尾", RoundedCornerShape(topEnd = 8.dp, bottomEnd = 8.dp), span.end, clip.duration) { change(now.endAt(it, clip.duration)) }
     }
-    Hint("第 ${lookSeconds(start)} 秒到第 ${lookSeconds(start + LOOK_WINDOW_MS)} 秒")
+}
+
+/** 选段两头的把手。手指拖由 [ClipStrip] 管，这里的 [set] 是给读屏用的。 */
+@Composable
+private fun Grip(modifier: Modifier, name: String, shape: Shape, ms: Long, duration: Long, set: (Long) -> Unit) = Box(
+    modifier.width(GripWidth).fillMaxHeight().background(MiuixTheme.colorScheme.primary, shape).semantics {
+        contentDescription = "$name，第 ${lookSeconds(ms)} 秒"
+        progressBarRangeInfo = ProgressBarRangeInfo(ms.toFloat(), 0f..duration.toFloat())
+        setProgress { set(it.toLong()); true }
+    }, contentAlignment = Alignment.Center,
+) { Box(Modifier.size(3.dp, 18.dp).background(MiuixTheme.colorScheme.onPrimary, CircleShape)) }
+
+/** 选中那段的开头或结尾长什么样。拖着的时候先留着上一张，停住了再换：取画面中途停不下来，不能每动一下就取一张。 */
+@Composable
+private fun RowScope.EdgePicture(uri: Uri, ms: Long, label: String) {
+    val context = LocalContext.current
+    val image by produceState<ImageBitmap?>(null, uri, ms) {
+        delay(150)
+        withContext(Dispatchers.IO) { pictureAt(context, uri, ms) }?.let { value = it.asImageBitmap() }
+    }
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(Modifier.fillMaxWidth().height(140.dp).clip(FieldShape).background(MiuixTheme.colorScheme.secondaryContainer)) {
+            image?.let { Image(it, null, Modifier.fillMaxSize()) }
+        }
+        Hint(label)
+    }
 }
 
 @Composable
@@ -406,7 +467,8 @@ private fun FixAdvice(files: LookFiles, look: ExerciseLook, fix: LookFix, open: 
         val file = files.frame(look.id, index)
         val picture: @Composable () -> Unit = {
             val image = savedPicture(file, crop = look.crop)
-            val time = "第 ${lookSeconds(index * FRAME_STEP_MS)} 秒"
+            // AI 说的秒数也是从这段开头算的，不换成原视频的时间
+            val time = "${if (look.startMs > 0) "这段的" else ""}第 ${lookSeconds(index * FRAME_STEP_MS)} 秒"
             Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (image == null) Hint(if (file.isFile) "正在读取画面" else "这台手机上没有当时的画面")
                 else Image(image, "放大${time}的完整画面", Modifier.fillMaxWidth()

@@ -41,6 +41,9 @@ class CoachCall {
     @Volatile private var writing = 0L
     /** 一小截数据写了这么久都没写进去，就是断在半路了。 */
     fun stuck(ms: Long = 30_000) = writing.let { it != 0L && System.nanoTime() - it > ms * 1_000_000 }
+    /** 正文传了几成，0 到 1。 */
+    @Volatile var sent = 0f
+        private set
 
     @Synchronized internal fun use(next: HttpsURLConnection) {
         if (cut) throw SocketException("已经断开")
@@ -51,7 +54,9 @@ class CoachCall {
         try {
             for (from in bytes.indices step 65_536) {
                 writing = System.nanoTime()
-                it.write(bytes, from, minOf(65_536, bytes.size - from))
+                val size = minOf(65_536, bytes.size - from)
+                it.write(bytes, from, size)
+                sent = (from + size) / bytes.size.toFloat()
             }
             it.flush()
         } finally { writing = 0 }

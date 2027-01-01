@@ -88,6 +88,14 @@ class CoachCallTest {
         while (!call.stuck(400) && System.nanoTime() < end) Thread.sleep(20)
         assertTrue(call.stuck(400) && sending.isAlive)
         assertFalse(call.stuck()) // 离断定卡死的 30 秒还早
+        assertTrue("${call.sent}", call.sent > 0 && call.sent < .9f) // 界面上写的是真传出去的，不是一下子跳到头
+    }
+
+    @Test fun `传完了就是十成`() = Machine(temp.newFolder(), mapOf("GET" to (200 to "{}"), "POST" to (202 to row("waiting")))).use { machine ->
+        val call = CoachCall()
+        assertEquals(0f, call.sent)
+        assertEquals("waiting", machine.coach.post(buildJsonObject { put("note", "x".repeat(200_000)) }, call).state())
+        assertEquals(1f, call.sent)
     }
 
     @Test fun `离开时断开了的_不会再去连机器`() = Machine(temp.newFolder(), mapOf("GET" to (200 to row("done")))).use { machine ->

@@ -27,7 +27,7 @@ from unittest.mock import patch
 import analysis
 import fake
 from analysis import AnalysisError, ModelQuotas, QuotaError, load_config, prompt, result as parse_result
-from coach import DEFAULTS, ERRORS, MAX_BODY, MAX_JPEG, Server, origin, upload as parse_upload
+from coach import DEFAULTS, ERRORS, MAX_BODY, MAX_JPEG, MAX_VIDEO, Server, origin, upload as parse_upload
 from deploy import check as check_install
 from deploy import setup
 from jobs import Jobs, RequestError
@@ -62,6 +62,13 @@ def body_upload(count=3, **changes):
     return dict(dict(id=str(uuid.uuid4()), kind='body', frames=[frame(t) for t in range(count)]), **changes)
 
 
+CLIP = b'\0\0\0\x18ftypmp42synthetic'
+
+def video_upload(clip=CLIP, **changes):
+    """三十秒的整段视频，另带两张宫格给打不开视频的模型看。"""
+    return dict(upload(kind='video', grid='4x3', duration=30, frames=[frame(0), frame(6.25)], video=base64.b64encode(clip).decode()), **changes)
+
+
 def advice_upload(material='示例材料：最近 5 周练了 12 次。', **changes):
     return dict(dict(id=str(uuid.uuid4()), kind='advice', material=material), **changes)
 
@@ -85,8 +92,8 @@ def advice_result(**changes):
 
 # 照 prompts 里说的，AI 交的卷里还有打草稿的字段，手机不该看见。
 DRAFTS = dict(measures=['草稿'], checks=['草稿'], facts=['草稿'])
-UPLOADS = dict(move=upload, body=body_upload, advice=advice_upload)
-RESULTS = dict(move=result, body=body_result, advice=advice_result)
+UPLOADS = dict(move=upload, video=video_upload, body=body_upload, advice=advice_upload)
+RESULTS = dict(move=result, video=result, body=body_result, advice=advice_result)
 
 
 FAKE = r'''
@@ -144,8 +151,9 @@ if kind == 'advice':
 else:
     assert args[args.index('--output-format') + 1] == 'json' and '--input-format' not in args
     assert sys.stdin.read() == ''
+clip = (Path.cwd()/'clip.mp4').exists()
 with (base/'said').open('a') as f:
-    print(json.dumps([kind,said]),file=f)
+    print(json.dumps(['video' if clip else kind,said]),file=f)
 def reply(envelope):
     if kind == 'advice':
         # 真 agy 从标准输入收话时，一行报一件事，最后一行才是结论。
@@ -154,9 +162,11 @@ def reply(envelope):
     print(json.dumps(envelope))
 def tell(words):
     print(json.dumps({'event':'step_update','step_update':{'conversation_id':cid,'text_delta':words}}))
-images = list(Path.cwd().iterdir())
-assert bool(images) == (kind != 'advice') and all(p.suffix == '.jpg' for p in images)
-assert all(p.name in said for p in images)
+images = {p.name for p in Path.cwd().iterdir()} - {'clip.mp4'}
+assert bool(images) == (kind != 'advice') and all(name.endswith('.jpg') for name in images)
+# 打得开视频的只叫它看视频，打不开的只叫它看图，不能叫它两样都看，也不能叫它打开打不开的。
+watches = clip and model.startswith('gemini-')
+assert ('clip.mp4' in said) == watches and all((name in said) != watches for name in images)
 lock = (base/'running').open('a')
 try:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -324,10 +334,32 @@ class TestFrames(unittest.TestCase):
         same = upload()
         self.assertEqual(self.parse(same),self.parse(dict(same,kind='move')))
         # 列表和字典也不能让服务当场断开，一句话不回。
-        for kind in ('', 'Move', 'video', None, 1, True, [], {}):
+        for kind in ('', 'Move', 'clip', None, 1, True, [], {}):
             with self.subTest(kind=kind), self.assertRaises(RequestError) as cm:
                 self.parse(upload(kind=kind))
             self.assertEqual(cm.exception.args[0],400)
+
+    def test_video_is_kept_whole_beside_the_pictures(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fields = parse_upload(json.dumps(video_upload()).encode(),'auto',Path(tmp))
+            self.assertEqual((Path(tmp)/'clip.mp4').read_bytes(),CLIP)
+            self.assertEqual(sorted(p.name for p in Path(tmp).glob('*.jpg')),['01_0s.jpg','02_6.25s.jpg'])
+            self.assertEqual((fields['kind'],fields['duration']),('video',30))
+            self.assertFalse({'video','frames'} & fields.keys())  # 整段视频不跟着记录走
+        self.parse(video_upload(CLIP.ljust(MAX_VIDEO)))
+        with self.assertRaises(RequestError) as cm:
+            self.parse(video_upload(CLIP.ljust(MAX_VIDEO+1)))
+        self.assertEqual(cm.exception.args[0],413)
+        bad = [dict(video=v) for v in (None, 1, '', '%%%', base64.b64encode(JPEG).decode())]
+        for changes in (*bad, dict(frames=[]), dict(duration=3), dict(extra=1), dict(kind='move')):
+            with self.subTest(changes=list(changes)), self.assertRaises(RequestError) as cm:
+                self.parse(video_upload(**changes))
+            self.assertEqual(cm.exception.args[0],400)
+        for missing in ('video','duration','frames'):
+            obj = video_upload()
+            del obj[missing]
+            with self.subTest(missing=missing), self.assertRaises(RequestError):
+                self.parse(obj)
 
     def test_report_photos_are_numbered_from_zero(self):
         for count in range(1,5):
@@ -567,7 +599,16 @@ class TestPrompts(unittest.TestCase):
             (Path(tmp)/'01_0.25s.jpg').touch()
             text = ''.join(analysis.prompt_move(dict(move='示例',guide=guide,note='',grid=grid),Path(tmp))
                            for guide, grid in (('标准',None),('','4x6')))
-        self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16],'cca6a8a36c08faa3')
+            # 十二秒以内的，和以前考过的一字不差
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16],'cca6a8a36c08faa3')
+            fields = dict(move='示例',guide='标准',note='',grid='4x6')
+            self.assertEqual(analysis.prompt_move(dict(fields,duration=12),Path(tmp)),analysis.prompt_move(fields,Path(tmp)))
+            self.assertIn('超过 6 下',analysis.prompt_move(dict(fields,duration=12.25),Path(tmp)))
+            # 看整段视频的那份，拿三十秒的片段考过；六秒以内每秒多看两张
+            text = ''.join(analysis.prompt_move(dict(move='示例',guide=guide,note='',grid='4x6',duration=duration),Path(tmp),True)
+                           for guide, duration in (('标准',30),('',6)))
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest()[:16],'889f749f5796281a')
+            self.assertNotIn('.jpg',text)
 
 
 class TestInstall(unittest.TestCase):
@@ -583,7 +624,7 @@ class TestInstall(unittest.TestCase):
             self.assertEqual(cfg['models'],expected)
             self.assertEqual([cfg['model_timeouts'][m] for m in expected],[150,240,90])
             self.assertEqual(cfg['total_seconds'],500)
-            for kind in ('body','advice'):
+            for kind in ('video','body','advice'):
                 own = analysis.for_kind(cfg,kind)
                 self.assertEqual([own['model_timeouts'][m] for m in expected],[150,240,150])
                 self.assertEqual(own['total_seconds'],sum(own['model_timeouts'][m] for m in own['models']))  # 最后一个也有时间写完
@@ -664,7 +705,9 @@ class TestInstall(unittest.TestCase):
                 setup(etc,user,sys.executable,'localhost','')
                 cfg = json.loads(config.read_text())
                 self.assertEqual((cfg['max_connections'],cfg['max_connections_per_ip']),(after,4))
-            for before, after in (({'body_seconds':60},150), ({'body_seconds':90},90), ({'body_seconds':60,'idle_seconds':20},60)):
+            for before, after in (({'body_seconds':60},300), ({'body_seconds':90},90), ({'body_seconds':60,'idle_seconds':20},60),
+                                  ({'body_seconds':150,'idle_seconds':20,'timeout_defaults_version':1},300),
+                                  ({'body_seconds':150,'idle_seconds':20,'timeout_defaults_version':2},150)):
                 config.write_text(json.dumps(before))
                 setup(etc,user,sys.executable,'localhost','')
                 self.assertEqual(json.loads(config.read_text())['body_seconds'],after)
@@ -769,7 +812,8 @@ class TestInstall(unittest.TestCase):
                 self.assertEqual(analysis.for_kind(load_config(path),'body')['model_timeouts'][high],201)
                 setup(etc,user,sys.executable,'localhost','')  # 第二圈读的是装过一次以后的配置
             saved = json.loads(config.read_text())
-            self.assertEqual({k:saved[k] for k in mine if k != 'model_timeouts'},{k:v for k,v in mine.items() if k != 'model_timeouts'})
+            kept = mine.keys() - {'model_timeouts','timeout_defaults_version'}
+            self.assertEqual({k:saved[k] for k in kept},{k:mine[k] for k in kept})
             self.assertLessEqual(mine['model_timeouts'].items(),saved['model_timeouts'].items())
             saved['kinds'] = {'body':{'models':['personal'],'model_timeouts':{'personal':31},'total_seconds':40}}
             config.write_text(json.dumps(saved))
@@ -779,10 +823,30 @@ class TestInstall(unittest.TestCase):
             self.assertEqual(order(cfg),[[high,medium],['personal'],[high,medium]])  # 没写的活用公共的
             self.assertEqual([analysis.for_kind(cfg,kind)['total_seconds'] for kind in ('move','body','advice')],[333,40,333])
 
+    def test_reinstall_adds_watching_videos_once(self):
+        claude, high, medium = load_config()['models']
+        with tempfile.TemporaryDirectory() as tmp:
+            etc = Path(tmp)
+            user = pwd.getpwuid(os.getuid()).pw_name
+            config = etc/'config.json'
+            # 现在机器上装着的那一版：看动作先用 Claude 看图，体测单他改过
+            old = dict(load_config(), timeout_defaults_version=1, body_seconds=150,
+                       kinds={'body':{'models':['personal'],'model_timeouts':{'personal':31}},'advice':{'models':[high]}})
+            config.write_text(json.dumps(old))
+            setup(etc,user,sys.executable,'localhost','')
+            cfg = load_config(config)
+            self.assertEqual([analysis.for_kind(cfg,kind)['models'] for kind in ('video','move','body','advice')],
+                             [[medium,claude,high],[claude,high,medium],['personal'],[high]])
+            self.assertEqual(cfg['body_seconds'],300)
+            del cfg['kinds']['video']  # 他要是不想要，下次重装不再塞回来
+            config.write_text(json.dumps(cfg))
+            setup(etc,user,sys.executable,'localhost','')
+            self.assertEqual(load_config(config)['kinds'],old['kinds'])
+
     def test_wrong_kinds_are_refused_at_start(self):
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp)/'config.json'
-            for kinds in ([], None, {'video':{}}, {'body':[]}, {'body':{'model':'x'}}, {'body':{'models':[]}}, {'body':{'models':['x']}},
+            for kinds in ([], None, {'clip':{}}, {'body':[]}, {'body':{'model':'x'}}, {'body':{'models':[]}}, {'body':{'models':['x']}},
                           {'body':{'models':'gemini-helium-high'}}, {'body':{'model_timeouts':{'gemini-helium-high':0}}},
                           {'advice':{'model_timeouts':[]}}, {'advice':{'total_seconds':0}}, {'advice':{'total_seconds':'9'}}):
                 config.write_text(json.dumps(dict(kinds=kinds)))
@@ -942,6 +1006,18 @@ class TestHTTPS(unittest.TestCase):
         eventually(lambda: not list(self.jobs.saved.iterdir()))
         self.assertEqual(self.req('GET','/v1/looks/'+obj['id']),(404,None))
 
+    def test_only_models_that_open_videos_are_told_to(self):
+        claude, high, medium = self.models
+        self.by_model(['bad-check','success','quota'])
+        obj = video_upload()
+        self.assertEqual(self.post(obj)[0],202)
+        self.assertEqual(self.finish(obj['id'])['result'],result())
+        self.assertEqual(self.tried(),[medium,claude,high])
+        self.assertEqual(['clip.mp4' in said for _, said in self.said()],[True,False,True])
+        self.assertEqual(['02_6.25s.jpg' in said for _, said in self.said()],[False,True,False])
+        self.assertNotIn(obj['video'],(self.jobs.saved/(obj['id']+'.json')).read_text())
+        self.assert_nothing_left()
+
     def test_all_kinds_share_one_queue(self):
         self.mode('hold')
         line = [body_upload(), advice_upload(), upload(), advice_upload()]
@@ -967,6 +1043,7 @@ class TestHTTPS(unittest.TestCase):
         claude, high, medium = self.models
         self.mode('bad-check')
         for kind, order, words in (('move',[claude,high,medium],'这次没拿到完整的动作点评，请重新提交。'),
+                                   ('video',[medium,claude,high],'这次没拿到完整的动作点评，请重新提交。'),
                                    ('body',[medium,high,claude],'这次没把体测单读完整，请再发一次。'),
                                    ('advice',[high,claude,medium],'这次没把健身报告写完整，请再试一次。')):
             count = self.starts()
@@ -1043,12 +1120,13 @@ class TestHTTPS(unittest.TestCase):
             self.post(obj)
             told[kind].append(self.finish(obj['id'],'failed')['error'])
         big = frame(0,padded_jpeg(MAX_JPEG+1))
-        for kind, bad, status in (('move',dict(frames=[frame(0,b'no')]),400), ('move',dict(frames=[big]),413), ('body',dict(frames=[frame(0,b'no')]),400),
-                                  ('body',dict(frames=[big]),413), ('body',dict(note=''),400), ('advice',dict(material=''),400), ('advice',dict(material='字'*40001),400)):
+        for kind, bad, status in (('move',dict(frames=[frame(0,b'no')]),400), ('move',dict(frames=[big]),413), ('video',dict(video='no'),400), ('video',dict(frames=[big]),413),
+                                  ('body',dict(frames=[frame(0,b'no')]),400), ('body',dict(frames=[big]),413), ('body',dict(note=''),400), ('advice',dict(material=''),400), ('advice',dict(material='字'*40001),400)):
             got, reply = self.post(dict(UPLOADS[kind](),**bad))
             self.assertEqual(got,status)
             told[kind].append(reply['error'])
-        self.assertEqual(told['move'],['服务器没能看完这组画面，请稍后再试。','这次看得太久了，请重新提交。',ERRORS[400],ERRORS[413]])
+        for kind in ('move','video'):
+            self.assertEqual(told[kind],['服务器没能看完这组画面，请稍后再试。','这次看得太久了，请重新提交。',ERRORS[400],ERRORS[413]])
         for kind, subject in (('body','体测单'), ('advice','健身报告')):
             self.assertIn(subject,told[kind][0])
             for text in told[kind]:
@@ -1838,6 +1916,9 @@ class TestFakeServer(unittest.TestCase):
 
     def test_fake_is_as_strict_as_the_real_one(self):
         self.server.body = 'normal'
+        self.assertEqual(self.done(video_upload())['result']['seen'],'full')
+        for changes in (dict(video='no'), dict(frames=[frame(0),frame(30)]), dict(frames=[frame(.25)]), dict(frames=[frame(0),frame(6.1)]), dict(duration=31)):
+            self.assertEqual(self.post(video_upload(**changes))[0],400)
         for obj in (dict(upload(),kind='video'), dict(upload(),kind=[]), body_upload(0), body_upload(5), body_upload(note=''),
                     body_upload(frames=[frame(1)]), body_upload(frames=[frame(0,b'no')]), body_upload(duration=2), advice_upload(''),
                     advice_upload('字'*40001), advice_upload('字\0'), advice_upload(note=''), advice_upload(frames=[])):
@@ -1845,7 +1926,10 @@ class TestFakeServer(unittest.TestCase):
             self.assertEqual(status,400)
             if obj['kind'] in ('body','advice'):
                 self.assertNotRegex(reply['error'],'视频|画面')
-        for obj in (body_upload(1), body_upload(4), advice_upload('字'*40000), upload(kind='move',frames=[frame(0)])):
+        # 手机压不出视频时，三十秒的也只发宫格，隔几张挑一张
+        long = upload(grid='2x4',duration=30,frames=[frame(t) for t in (0,5,10,15,20,25)])
+        self.assertEqual(TestFrames().parse(long)['duration'],30)
+        for obj in (body_upload(1), body_upload(4), advice_upload('字'*40000), upload(kind='move',frames=[frame(0)]), long):
             self.assertEqual(self.post(obj)[0],202)
             self.age(obj,8)
 

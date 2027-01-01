@@ -19,7 +19,7 @@ from analysis import SCHEMAS, load_config, seconds, valid_id
 from jobs import INLINE_UPLOAD, Jobs, RequestError
 
 DEFAULTS = Path(__file__).with_name('config.json')
-MAX_BODY, MAX_JPEG, MAX_MATERIAL = 8*1024*1024, 1024*1024, 40000
+MAX_BODY, MAX_JPEG, MAX_VIDEO, MAX_MATERIAL = 8*1024*1024, 1024*1024, 5*1024*1024, 40000
 ERRORS = {400:'提交的内容有误，请重新选择画面。', 413:'画面太大了，请减少张数或缩小图片。',
           429:'前面排满了，请稍后再提交。', 503:'服务器暂时忙不过来，请稍后再试。'}
 ERRORS_BY_KIND = {'body': {400:'提交的内容有误，请重新拍一张体测单。', 413:'照片太大了，请缩小后再发。'},
@@ -28,6 +28,15 @@ ERRORS_BY_KIND = {'body': {400:'提交的内容有误，请重新拍一张体测
 def require(ok, status=400):
     if not ok:
         raise RequestError(status)
+
+def picture(encoded, limit, head, tail=b''):
+    """解开一张图或一段视频。先看大小再解，太大的不占内存。"""
+    require(isinstance(encoded, str))
+    require(len(encoded) <= 4*((limit+2)//3), 413)
+    data = base64.b64decode(encoded, validate=True)
+    require(len(data) <= limit, 413)
+    require(re.match(head, data, re.S) and data.endswith(tail))
+    return data
 
 def words(s, limit):
     require(isinstance(s, str) and len(s) <= limit and not re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\ud800-\udfff]', s))
@@ -58,7 +67,10 @@ def unpack(data, mode, directory):
         require(data['material'].strip() and data.keys() == {'id','kind','material'})
         return
     frames = data.pop('frames', None)
-    require(isinstance(frames, list) and 1 <= len(frames) <= (60 if kind == 'move' else 4))
+    require(isinstance(frames, list) and 1 <= len(frames) <= (4 if kind == 'body' else 60))
+    if kind == 'video':
+        require('duration' in data)  # 每秒看几张、哪些时刻算越界，都照它来
+        (directory/'clip.mp4').write_bytes(picture(data.pop('video', None), MAX_VIDEO, rb'.{4}ftyp'))
     if kind == 'body':
         require(data.keys() == {'id','kind'})
     else:
@@ -71,16 +83,10 @@ def unpack(data, mode, directory):
                 and data.keys() <= {'id','kind','move','guide','note','grid','duration'})
     previous = -1
     for n, frame in enumerate(frames, 1):
-        require(isinstance(frame, dict) and seconds(frame.get('t')) and frame['t'] > previous and (kind == 'move' or frame['t'] == n-1))
-        previous, encoded = frame['t'], frame.pop('jpg', None)
-        require(isinstance(encoded, str))
-        require(len(encoded) <= 4*((MAX_JPEG+2)//3), 413)
-        jpg = base64.b64decode(encoded, validate=True)
-        require(len(jpg) <= MAX_JPEG, 413)
-        require(jpg.startswith(b'\xff\xd8') and jpg.endswith(b'\xff\xd9'))
-        (directory/f'{n:02d}_{previous}s.jpg').write_bytes(jpg)
-        del encoded, jpg
-    if kind == 'move':
+        require(isinstance(frame, dict) and seconds(frame.get('t')) and frame['t'] > previous and (kind != 'body' or frame['t'] == n-1))
+        previous = frame['t']
+        (directory/f'{n:02d}_{previous}s.jpg').write_bytes(picture(frame.pop('jpg', None), MAX_JPEG, rb'\xff\xd8', b'\xff\xd9'))
+    if kind != 'body':
         duration = data.setdefault('duration', previous)
         require(seconds(duration) and duration >= previous)
 

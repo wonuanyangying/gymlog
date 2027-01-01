@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Uri
 import app.gymlog.data.*
+import app.gymlog.system.LookStep.What.*
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +21,11 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 
+/** 一条发到哪一步了。[part] 是这一步做完了几成，说不准的没有。 */
+data class LookStep(val what: What, val part: Float? = null) {
+    enum class What { CAPTURING, PREPARING, QUEUED, SENDING }
+}
+
 /** 挂在当前用户上，离开动作页还会接着做。训练记录始终在主线程更新。没发完的一直算“正在发送”，回来自动接着发。 */
 class LookWork(private val app: Context, private val store: Store, private val coach: Coach, scope: CoroutineScope) {
     private val sending = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
@@ -28,22 +34,27 @@ class LookWork(private val app: Context, private val store: Store, private val c
     private var visible by mutableStateOf(false)
     /** 回来一次只自动接一次。手机空间满、状态存不下来时，才不会没完没了。 */
     private val resumed = HashSet<String>()
-    val progress: Map<String, Int> get() = transfers
+    val progress: Map<String, LookStep> get() = transfers
 
     /** 离开过几次前台。 */
     private var left = 0
 
     val online: Boolean get() = app.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null
 
-    /** 取消时马上断开，不等它超时，否则下一段也发不出去。 */
-    private suspend fun <T> connected(request: (CoachCall) -> T): T {
+    /** 取消时马上断开，不等它超时，否则下一段也发不出去。[sending] 是正在往外传的那一条，界面上要看得见传了几成。 */
+    private suspend fun <T> connected(sending: String? = null, request: (CoachCall) -> T): T {
         while (!visible && LookService.running && !online) delay(2000) // 在后台断了网，等它回来，不算没发成
         if (!online) throw CoachError("手机还没联网。连上 Wi-Fi 或移动网络后再试。")
         val call = CoachCall()
         try {
             return withContext(Dispatchers.IO) {
                 val guard = launch(start = CoroutineStart.UNDISPATCHED) {
-                    try { while (!call.stuck()) delay(5000) } finally { call.cut() }
+                    try {
+                        while (!call.stuck()) {
+                            if (sending != null) withContext(Dispatchers.Main.immediate) { transfers[sending] = LookStep(SENDING, call.sent) }
+                            delay(500)
+                        }
+                    } finally { call.cut() }
                 }
                 try { request(call) } finally { guard.cancel() }
             }
@@ -53,10 +64,10 @@ class LookWork(private val app: Context, private val store: Store, private val c
         }
     }
 
-    fun send(exercise: Exercise, date: LocalDate, uri: Uri, duration: Long, start: Long, note: String): Boolean {
-        if (exercise.isCardio || duration < 1000 || uri.scheme != "content") return false
+    fun send(exercise: Exercise, date: LocalDate, uri: Uri, span: Span, note: String): Boolean {
+        if (exercise.isCardio || span.length < 1000 || uri.scheme != "content") return false
         val look = Look(UUID.randomUUID().toString(), date.toString(), exercise.id, exercise.name, System.currentTimeMillis(),
-            note.trim().lookNote(), start.coerceIn(0, (duration - LOOK_WINDOW_MS).coerceAtLeast(0)), frameTimes(duration).size)
+            note.trim().lookNote(), span.start, frameTimes(span.length).size)
         return add(look) {
             files.create(look.id, uri.toString(), lookGuide(exercise))
             app.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -71,7 +82,7 @@ class LookWork(private val app: Context, private val store: Store, private val c
         val look = Look(UUID.randomUUID().toString(), date.toString(), "", "体测单", System.currentTimeMillis(), frameCount = 1, kind = LookKind.BODY)
         // 以前没读成、也不能再发的，又拍了新的就用不着了，别一条条堆在最上面等他删
         val stale = store.data.looks.filter { it.kind == LookKind.BODY && it.state == LookState.FAILED && !it.retryable }.mapTo(HashSet()) { it.id }
-        transfers[look.id] = PREPARING
+        transfers[look.id] = LookStep(PREPARING)
         if (store.closed || !store.update { it.copy(looks = listOf(look) + it.looks.filterNot { old -> old.id in stale }) }) { transfers.remove(look.id); return false }
         stale.forEach(files::remove)
         try {
@@ -137,7 +148,7 @@ class LookWork(private val app: Context, private val store: Store, private val c
     }
 
     private fun upload(look: Look) {
-        transfers[look.id] = 0
+        transfers[look.id] = if (look.kind == LookKind.MOVE) LookStep(CAPTURING, 0f) else LookStep(PREPARING)
         files.start(look.id)
         val leftBefore = left
         sending.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -149,11 +160,11 @@ class LookWork(private val app: Context, private val store: Store, private val c
             var current = look
             try {
                 withContext(Dispatchers.IO) {
-                    captureClip(app, files, look) { n -> withContext(Dispatchers.Main.immediate) { transfers[look.id] = n } }
+                    captureClip(app, files, look) { n -> withContext(Dispatchers.Main.immediate) { transfers[look.id] = LookStep(CAPTURING, n.toFloat() / look.frameCount) } }
                 }
                 if (!store.hasLook(look)) return@launch
                 files.releaseSource(look.id)
-                transfers[look.id] = PREPARING
+                transfers[look.id] = LookStep(PREPARING)
                 val prepared = withContext(Dispatchers.IO) { prepareLook(files, look) }
                 // 在 POST 之前存好裁切范围，发完就退出也能用同一个框看结论。
                 if (prepared.crop != look.crop) {
@@ -162,8 +173,8 @@ class LookWork(private val app: Context, private val store: Store, private val c
                     current = framed
                 }
                 do {
-                    // 机器一次只看一段，看着的时候收不下大图。前一段有了结果再发。
-                    if (store.data.looks.any { it.polling }) transfers[look.id] = QUEUED
+                    // 机器一次只看一段，看着的时候收不下大图。前一段有了结果再发；前一段还在传，也要等它传完。
+                    if (changes.isLocked || store.data.looks.any { it.polling }) transfers[look.id] = LookStep(QUEUED)
                     snapshotFlow { store.data.looks }.first { rows -> rows.none { it.polling } }
                 } while (!deliver(current, prepared.body))
             } catch (e: IOException) {
@@ -192,10 +203,10 @@ class LookWork(private val app: Context, private val store: Store, private val c
     private suspend fun deliver(look: Look, body: JsonObject): Boolean = changes.withLock {
         if (store.data.looks.any { it.polling }) return false
         if (!store.hasLook(look)) return true
-        transfers[look.id] = POSTING
+        transfers[look.id] = LookStep(SENDING)
         val sentBefore = look.id in files.owed()
         files.oweDelete(look.id)
-        val next = look.withReply(connected { coach.send(look.id, body, sentBefore, it) })
+        val next = look.withReply(connected(look.id) { coach.send(look.id, body, sentBefore, it) })
         if (next == look) throw CoachError("机器没确认收到，可以再发一次。")
         if (store.replaceLook(look, next)) files.keepResult(next)
         return true
@@ -270,11 +281,8 @@ class LookWork(private val app: Context, private val store: Store, private val c
     }
 
     companion object {
-        const val POSTING = -1
-        const val PREPARING = -2
-        const val QUEUED = -3
         /** 切用户时，旧连接可能还在收尾。先发完再删，同一编号也只能有一次发送。 */
         private val changes = Mutex()
-        private val transfers = mutableStateMapOf<String, Int>()
+        private val transfers = mutableStateMapOf<String, LookStep>()
     }
 }

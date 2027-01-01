@@ -18,13 +18,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from uuid import UUID
 
 MAX_IMAGE = 1024 * 1024
-MAX_BODY = 8 * 1024 * 1024
+MAX_BODY, MAX_VIDEO = 8 * 1024 * 1024, 5 * 1024 * 1024
 INLINE, WAIT = 64 * 1024, 60
 
 CASES = ("normal", "clean", "unclear", "wrong", "queue", "failed", "slow", "full", "quota")
 BY_NOTE = dict(zip(("正常", "没问题", "看不清", "不是这个动作", "排队", "失败", "很慢", "排满了", "额度用完"), CASES))
-BAD = {"move": "画面的格式不对，请重新选视频。", "body": "照片的格式不对，请重新拍一张体测单。", "advice": "材料的格式不对，请再试一次。"}
-FAILED = {"move": "这次分析中断了，请重新选一段。", "body": "这份体测单没读成，请再发一次。", "advice": "这份健身报告没写成，请再试一次。"}
+BAD = {"move": "画面的格式不对，请重新选视频。", "video": "视频的格式不对，请重新选一段。", "body": "照片的格式不对，请重新拍一张体测单。", "advice": "材料的格式不对，请再试一次。"}
+FAILED = {"move": "这次分析中断了，请重新选一段。", "video": "这次分析中断了，请重新选一段。", "body": "这份体测单没读成，请再发一次。", "advice": "这份健身报告没写成，请再试一次。"}
 
 # 编的一个人，不是谁的真数据。体重等于去脂体重加体脂肪，体脂率、BMI 也都对得上。
 MEASURED = (("height", 181.0, "cm", 0, 0), ("weight", 82.6, "kg", 61.3, 82.9), ("muscle", 35.4, "kg", 31.0, 37.9),
@@ -112,21 +112,33 @@ def valid_request(body):
     if kind == "body":
         if body.keys() != {"id", "kind", "frames"} or not isinstance(frames, list) or not 1 <= len(frames) <= 4:
             return False
-    elif kind != "move" or not all(isinstance(body.get(k), str) for k in ("move", "guide", "note")):
+    elif kind not in ("move", "video") or not all(isinstance(body.get(k), str) for k in ("move", "guide", "note")):
         return False
     elif (not body["move"] or len(body["guide"]) > 4000 or len(body["note"]) > 200
             or not isinstance(frames, list) or not 1 <= len(frames) <= (6 if grid is not None else 48)):
         return False
     try:
-        cells = 4 if kind == "body" else 1  # 看动作一格是四分之一秒；体测单的 t 只是第几张
-        if grid is not None:
-            if not isinstance(grid, str) or not re.fullmatch(r"[1-9][0-9]*x[1-9][0-9]*", grid):
+        if grid is not None and (not isinstance(grid, str) or not re.fullmatch(r"[1-9][0-9]*x[1-9][0-9]*", grid)):
+            return False
+        last = body.get("duration", 30)
+        if type(last) not in (int, float) or not 0 < last <= 30:
+            return False
+        if kind == "video":
+            encoded = body["video"]
+            if "duration" not in body or not isinstance(encoded, str):
                 return False
-            columns, rows = map(int, grid.split("x"))
-            cells = columns * rows
-        for i, frame in enumerate(frames):
-            if type(frame["t"]) not in (int, float) or frame["t"] * 4 != i * cells:
+            if len(encoded) > (MAX_VIDEO + 2) // 3 * 4:
+                raise ImageTooLarge
+            if base64.b64decode(encoded, validate=True)[4:8] != b"ftyp":
                 return False
+        times = [frame["t"] for frame in frames]
+        if not all(type(t) in (int, float) for t in times):
+            return False
+        # 体测单的 t 只是第几张。看动作的从零秒往后排，一格四分之一秒；十二秒以上的隔几张挑一张，对不上格数
+        if times != list(range(len(times))) if kind == "body" else (
+                times[0] != 0 or times != sorted(set(times)) or times[-1] >= last or any(t * 4 % 1 for t in times)):
+            return False
+        for frame in frames:
             encoded = frame["jpg"]
             if not isinstance(encoded, str):
                 return False
@@ -225,9 +237,10 @@ class Handler(BaseHTTPRequestHandler):
                 if scenario in ("quota", "full"):
                     msg = "今天的额度用完了，明天再试。" if scenario == "quota" else "队列满了，过一会儿再发。"
                     return self.reply(429, {"error": msg})
-                if kind == "move":
+                if kind in ("move", "video"):
                     # app 最短发一秒（四帧）。单张模式则直接知道最后一帧的时间。
-                    answer = result(scenario, max(.75 if body.get("grid") else 0, body["frames"][-1]["t"]))
+                    last = body["duration"] - .25 if "duration" in body else body["frames"][-1]["t"]
+                    answer = result(scenario, max(.75 if body.get("grid") else 0, last))
                 else:
                     answer = ADVICE if kind == "advice" else measured(self.server.body)
                 self.server.jobs[job] = (time.monotonic(), scenario, kind, answer)

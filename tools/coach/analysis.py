@@ -11,7 +11,8 @@ from pathlib import Path
 from prompts import prompt_advice, prompt_body, prompt_move
 
 SCHEMA = Path(__file__).resolve().with_name('schema.json')
-SCHEMAS = {'move': SCHEMA, 'body': SCHEMA.with_name('body.json'), 'advice': SCHEMA.with_name('advice.json')}
+# video 也是看动作，只是多带了整段视频。打不开视频的模型，看一起发来的截图。
+SCHEMAS = {'move': SCHEMA, 'video': SCHEMA, 'body': SCHEMA.with_name('body.json'), 'advice': SCHEMA.with_name('advice.json')}
 RULES = json.loads(SCHEMA.read_text(encoding='utf-8'))
 TEXT_LIMITS = {'summary': 50, 'title': 16, 'what': 60, 'how': 60, 'good': 30, 'unsure': 45, 'film': 80}
 METRICS = ('weight', 'muscle', 'fat', 'fat_percent', 'lean', 'water', 'bmi', 'waist_hip', 'basal', 'visceral', 'score', 'kcal',
@@ -26,6 +27,7 @@ SAY = {
     'advice': {'vague': '这次没把健身报告写完整，请再试一次。', 'slow': '这次写得太久了，请再试一次。',
                'broken': '服务器没能写完这份健身报告，请稍后再试。', 'restarted': '服务器重新启动了，这份健身报告没写完，请再试一次。'},
 }
+SAY['video'] = SAY['move']
 CGROUP = Path('/proc/self/cgroup'), Path('/sys/fs/cgroup')
 
 class AnalysisError(Exception):
@@ -56,6 +58,13 @@ def load_config(path=None, *, installing=False):
             limits['gemini-helium-high'] = defaults['model_timeouts']['gemini-helium-high']
         if config.get('total_seconds') == 420:
             config['total_seconds'] = defaults['total_seconds']
+    if installing and config.get('timeout_defaults_version') == 1:
+        # 第 2 版多了看整段视频，上传也大得多。补一次，以后他改成什么都不动。
+        config['timeout_defaults_version'] = defaults['timeout_defaults_version']
+        if isinstance(config.get('kinds'), dict):
+            config['kinds'] = {'video': defaults['kinds']['video'], **config['kinds']}
+        if config.get('body_seconds') == 150:
+            del config['body_seconds']
     if installing and 'max_connections_per_ip' not in config and config.get('max_connections') == 8:
         del config['max_connections']  # 没人改过的旧默认值，跟着新版走
     if installing and 'idle_seconds' not in config and config.get('body_seconds') == 60:
@@ -65,7 +74,7 @@ def load_config(path=None, *, installing=False):
     if not isinstance(kinds, dict) or not kinds.keys() <= SCHEMAS.keys() or not all(
             isinstance(own, dict) and own.keys() <= {'models','model_timeouts','total_seconds'}
             and isinstance(own.get('model_timeouts', {}), dict) for own in kinds.values()):
-        raise ValueError('kinds 里只写 move、body、advice，每种只写 models、model_timeouts、total_seconds。')
+        raise ValueError('kinds 里只写 move、video、body、advice，每种只写 models、model_timeouts、total_seconds。')
     for kind in SCHEMAS:
         own = for_kind(cfg, kind)
         models, limits, total = own['models'], own['model_timeouts'], own['total_seconds']
@@ -256,7 +265,7 @@ def result(code, envelope, detail, clip_end, now, kind='move'):
                 value = decoded(value.strip())
             if isinstance(value, dict):
                 with suppress(ValueError, TypeError, KeyError, OverflowError):
-                    if kind != 'move':
+                    if kind in ('body', 'advice'):
                         return checked_body(value) if kind == 'body' else checked_advice(value)
                     public = checked(value, RULES, clip_end)
                     del public['measures'], public['checks']
@@ -395,6 +404,12 @@ def reply(out, stdin):
     value = decoded(out)
     return value.get('result') if stdin and isinstance(value, dict) else value
 
+def prompt_for(model, kind, fields, directory):
+    if kind == 'body':
+        return prompt_body(fields, directory)
+    # agy 里只有 Gemini 打得开视频，Claude 会报不支持
+    return prompt_move(fields, directory, kind == 'video' and model.startswith('gemini-'))
+
 def analyze(cfg, fields, directory, marker, cancel, ready, quotas):
     kind = fields.get('kind', 'move')
     cfg = for_kind(cfg, kind)
@@ -402,10 +417,10 @@ def analyze(cfg, fields, directory, marker, cancel, ready, quotas):
     models = cfg['models']
     if kind == 'advice':
         # Linux 上一个参数最多 128 KiB，四万字的材料可能放不下，从标准输入给。
-        prompt_text, stdin, form = '', directory.parent/'stdin.json', 'stream-json'
+        stdin, form = directory.parent/'stdin.json', 'stream-json'
         save(stdin, {'event':'user', 'message':{'role':'user', 'content':prompt_advice(fields)}})
     else:
-        prompt_text, stdin, form = (prompt_move if kind == 'move' else prompt_body)(fields, directory), None, 'json'
+        stdin, form = None, 'json'
     last_error = None
     for model in models:
         if quotas.blocked_until([model]):
@@ -422,8 +437,8 @@ def analyze(cfg, fields, directory, marker, cancel, ready, quotas):
             deadline = min(end, start + cfg['model_timeouts'][model])
             if cancel.is_set() or deadline <= start:
                 raise AnalysisError('slow', False)
-            args = [cfg['agy'], '-p', prompt_text, '--model', model, '--sandbox', '--disable-slash-commands',
-                    '--settings', session_settings(),
+            text = '' if stdin else prompt_for(model, kind, fields, directory)
+            args = [cfg['agy'], '-p', text, '--model', model, '--sandbox', '--disable-slash-commands', '--settings', session_settings(),
                     '--no-server', '--log-file', os.devnull, '--print-timeout', f"{max(1,int((deadline-start)*1000))}ms",
                     '--output-format', form, '--json-schema', str(SCHEMAS[kind]), *(['--input-format', form] if stdin else [])]
             code = run(args, directory, cancel, deadline, out, err, stdin)
